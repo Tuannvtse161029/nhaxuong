@@ -179,7 +179,7 @@ namespace Nhaxuong.SERVICE.Services
             return ledger;
         }
 
-        private static (long pre, long refund) SplitCollectedDiscountByChannel(
+        private static (long pre, long twoTierRefund, long momoRefund) SplitCollectedDiscountByChannel(
             FinanceBill b,
             Dictionary<int, FinanceChannel>? channelMap = null)
         {
@@ -189,15 +189,15 @@ namespace Nhaxuong.SERVICE.Services
 
             if (code.Contains("MOMO"))
             {
-                return (0, b.TotalDiscountAmount);
+                return (0, 0, b.TotalDiscountAmount);
             }
 
             if (code.Contains("VNPAY") || code.Contains("POS"))
             {
-                return (b.TotalDiscountAmount, 0);
+                return (b.PreDiscountAmount, b.RefundDiscountAmount, 0);
             }
 
-            return (b.PreDiscountAmount, b.RefundDiscountAmount);
+            return (b.PreDiscountAmount, 0, b.RefundDiscountAmount);
         }
 
         private static FinanceDailyLedgerDto ComputeDaySummary(
@@ -212,14 +212,17 @@ namespace Nhaxuong.SERVICE.Services
             var collectedBills = dayBills.Where(b => b.IsDiscountCollected).ToList();
             var pendingBills = dayBills.Where(b => !b.IsDiscountCollected && b.TotalDiscountAmount > 0).ToList();
             long preDisc = 0;
+            long twoTierRefDisc = 0;
             long refDisc = 0;
             foreach (var b in collectedBills)
             {
-                var (p, r) = SplitCollectedDiscountByChannel(b, channelMap);
+                var (p, ttr, r) = SplitCollectedDiscountByChannel(b, channelMap);
                 preDisc += p;
+                twoTierRefDisc += ttr;
                 refDisc += r;
             }
-            var totDisc = collectedBills.Sum(b => b.TotalDiscountAmount);
+            // Giảm giá đã lấy = Hoàn lại MoMo + Vốn hoàn lại (VNPay + POS)
+            var totDisc = twoTierRefDisc + refDisc;
 
             return new FinanceDailyLedgerDto
             {
@@ -232,6 +235,7 @@ namespace Nhaxuong.SERVICE.Services
                 NegativeCapital = spent - recovered,
                 RemainingCapital = ledger.Capital - spent + recovered - otherExp,
                 TotalPreDiscount = preDisc,
+                TotalTwoTierRefundDiscount = twoTierRefDisc,
                 TotalRefundDiscount = refDisc,
                 TotalDiscount = totDisc,
                 TotalPendingDiscount = pendingBills.Sum(b => b.TotalDiscountAmount),
@@ -364,11 +368,13 @@ namespace Nhaxuong.SERVICE.Services
                 .ToList();
 
             long monthPreDisc = 0;
+            long monthTwoTierRefDisc = 0;
             long monthRefDisc = 0;
             foreach (var b in monthCollectedBills)
             {
-                var (p, r) = SplitCollectedDiscountByChannel(b, channelMap);
+                var (p, ttr, r) = SplitCollectedDiscountByChannel(b, channelMap);
                 monthPreDisc += p;
+                monthTwoTierRefDisc += ttr;
                 monthRefDisc += r;
             }
 
@@ -385,8 +391,9 @@ namespace Nhaxuong.SERVICE.Services
                 MonthTotalRecovered = monthRecovered,
                 MonthNegativeCapital = monthSpent - monthRecovered,
                 MonthTotalPreDiscount = monthPreDisc,
+                MonthTotalTwoTierRefundDiscount = monthTwoTierRefDisc,
                 MonthTotalRefundDiscount = monthRefDisc,
-                MonthTotalDiscount = monthCollectedBills.Sum(b => b.TotalDiscountAmount),
+                MonthTotalDiscount = monthTwoTierRefDisc + monthRefDisc,
                 MonthTotalPendingDiscount = monthPendingBills.Sum(b => b.TotalDiscountAmount),
                 MonthPendingDiscountBillCount = monthPendingBills.Count,
                 MonthTotalOtherExpense = monthOtherExpenses.Where(e => !e.IsReturned).Sum(e => e.Amount),

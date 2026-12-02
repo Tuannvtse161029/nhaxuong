@@ -57,6 +57,7 @@ namespace Nhaxuong.SERVICE.DTOs
         public long NegativeCapital { get; set; } // TotalSpent - TotalRecovered
         public long RemainingCapital { get; set; } // Capital - TotalSpent + TotalRecovered
         public long TotalPreDiscount { get; set; }
+        public long TotalTwoTierRefundDiscount { get; set; }
         public long TotalRefundDiscount { get; set; }
         public long TotalDiscount { get; set; }
         public long TotalPendingDiscount { get; set; }
@@ -174,6 +175,7 @@ namespace Nhaxuong.SERVICE.DTOs
         public long MonthTotalRecovered { get; set; }
         public long MonthNegativeCapital { get; set; }
         public long MonthTotalPreDiscount { get; set; }
+        public long MonthTotalTwoTierRefundDiscount { get; set; }
         public long MonthTotalRefundDiscount { get; set; }
         public long MonthTotalDiscount { get; set; }
         public long MonthTotalPendingDiscount { get; set; }

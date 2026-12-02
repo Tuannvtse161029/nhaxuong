@@ -873,9 +873,19 @@ export function Admin02Page() {
 
                   <div className="mt-2 pt-2 border-t border-slate-800 text-[11px] space-y-0.5 text-slate-300">
                     <div className="flex justify-between">
-                      <span>Chi trước (VNPay + POS):</span>
-                      <b className="text-white">
+                      <span className="text-rose-400 font-semibold">Chi trước (VNPay + POS):</span>
+                      <b className="text-rose-400">
                         {fmtVnd(discountFilterMode === 'day' ? ledger?.totalPreDiscount : overview?.monthTotalPreDiscount)}
+                      </b>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Vốn hoàn lại (VNPay + POS):</span>
+                      <b className="text-teal-300">
+                        {fmtVnd(
+                          discountFilterMode === 'day'
+                            ? ledger?.totalTwoTierRefundDiscount
+                            : overview?.monthTotalTwoTierRefundDiscount
+                        )}
                       </b>
                     </div>
                     <div className="flex justify-between">
@@ -1264,9 +1274,11 @@ export function Admin02Page() {
                       <b className="text-purple-300">{fmtVnd(overview?.monthTotalOtherExpense)}</b>
                     </div>
                     <div className="flex justify-between text-[11px] text-slate-400">
-                      <span>Chi trước (VNPay+POS) / Hoàn lại (MoMo):</span>
+                      <span>Chi trước / Vốn HL (VNPay+POS) / MoMo:</span>
                       <span>
-                        <b className="text-slate-200">{fmtVnd(overview?.monthTotalPreDiscount)}</b>
+                        <b className="text-rose-400">{fmtVnd(overview?.monthTotalPreDiscount)}</b>
+                        {' | '}
+                        <b className="text-teal-300">{fmtVnd(overview?.monthTotalTwoTierRefundDiscount)}</b>
                         {' + '}
                         <b className="text-emerald-300">{fmtVnd(overview?.monthTotalRefundDiscount)}</b>
                       </span>

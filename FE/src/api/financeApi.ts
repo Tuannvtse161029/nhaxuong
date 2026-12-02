@@ -33,6 +33,7 @@ export interface FinanceDailyLedger {
   negativeCapital: number
   remainingCapital: number
   totalPreDiscount: number
+  totalTwoTierRefundDiscount: number
   totalRefundDiscount: number
   totalDiscount: number
   totalPendingDiscount: number
@@ -98,6 +99,7 @@ export interface FinanceOverviewResponse {
   monthTotalRecovered: number
   monthNegativeCapital: number
   monthTotalPreDiscount: number
+  monthTotalTwoTierRefundDiscount: number
   monthTotalRefundDiscount: number
   monthTotalDiscount: number
   monthTotalPendingDiscount: number
