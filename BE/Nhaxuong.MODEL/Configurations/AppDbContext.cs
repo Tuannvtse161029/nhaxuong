@@ -20,6 +20,7 @@ namespace Nhaxuong.MODEL.Configurations
         public DbSet<FinanceStore> FinanceStores => Set<FinanceStore>();
         public DbSet<FinanceDailyLedger> FinanceDailyLedgers => Set<FinanceDailyLedger>();
         public DbSet<FinanceBill> FinanceBills => Set<FinanceBill>();
+        public DbSet<FinanceOtherExpense> FinanceOtherExpenses => Set<FinanceOtherExpense>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

@@ -83,6 +83,42 @@ namespace Nhaxuong.API.CONTROLLER
             return Ok(new { message = "Đã xóa bill" });
         }
 
+        [HttpPost("other-expenses")]
+        public async Task<IActionResult> CreateOtherExpense([FromBody] CreateOtherExpenseRequest request)
+        {
+            try
+            {
+                var created = await _financeService.CreateOtherExpenseAsync(request);
+                return Ok(created);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [HttpPost("other-expenses/{id:int}/toggle-return")]
+        public async Task<IActionResult> ToggleOtherExpenseReturn(int id)
+        {
+            try
+            {
+                var updated = await _financeService.ToggleOtherExpenseReturnAsync(id);
+                return Ok(updated);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+        }
+
+        [HttpDelete("other-expenses/{id:int}")]
+        public async Task<IActionResult> DeleteOtherExpense(int id)
+        {
+            var ok = await _financeService.DeleteOtherExpenseAsync(id);
+            if (!ok) return NotFound(new { message = "Không tìm thấy khoản chi khác" });
+            return Ok(new { message = "Đã xóa khoản chi khác" });
+        }
+
         [HttpPost("channels")]
         public async Task<IActionResult> CreateChannel([FromBody] UpsertFinanceChannelRequest request)
         {

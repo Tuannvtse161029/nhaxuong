@@ -61,6 +61,8 @@ namespace Nhaxuong.SERVICE.DTOs
         public long TotalDiscount { get; set; }
         public long TotalPendingDiscount { get; set; }
         public int PendingDiscountBillCount { get; set; }
+        public long TotalOtherExpense { get; set; }
+        public int OtherExpenseCount { get; set; }
         public int BillCount { get; set; }
     }
 
@@ -123,6 +125,23 @@ namespace Nhaxuong.SERVICE.DTOs
         public string? DiscountNote { get; set; }
     }
 
+    public class FinanceOtherExpenseDto
+    {
+        public int Id { get; set; }
+        public string Date { get; set; } = string.Empty;
+        public long Amount { get; set; }
+        public string Note { get; set; } = string.Empty;
+        public bool IsReturned { get; set; }
+        public string CreatedAt { get; set; } = string.Empty;
+    }
+
+    public class CreateOtherExpenseRequest
+    {
+        public string Date { get; set; } = string.Empty;
+        public long Amount { get; set; }
+        public string Note { get; set; } = string.Empty;
+    }
+
     public class ChannelPieSliceDto
     {
         public int ChannelId { get; set; }
@@ -151,8 +170,10 @@ namespace Nhaxuong.SERVICE.DTOs
         public long MonthTotalDiscount { get; set; }
         public long MonthTotalPendingDiscount { get; set; }
         public int MonthPendingDiscountBillCount { get; set; }
+        public long MonthTotalOtherExpense { get; set; }
         public int MonthBillCount { get; set; }
         public List<FinanceBillDto> PendingDiscountBills { get; set; } = new();
+        public List<FinanceOtherExpenseDto> OtherExpenses { get; set; } = new();
         public List<FinanceDailyLedgerDto> History { get; set; } = new();
     }
 }

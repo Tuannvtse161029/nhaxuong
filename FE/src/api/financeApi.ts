@@ -37,6 +37,8 @@ export interface FinanceDailyLedger {
   totalDiscount: number
   totalPendingDiscount: number
   pendingDiscountBillCount: number
+  totalOtherExpense: number
+  otherExpenseCount: number
   billCount: number
 }
 
@@ -62,6 +64,15 @@ export interface FinanceBill {
   discountNote?: string | null
   discountCollectedAt?: string | null
   note?: string | null
+  createdAt: string
+}
+
+export interface FinanceOtherExpense {
+  id: number
+  date: string
+  amount: number
+  note: string
+  isReturned: boolean
   createdAt: string
 }
 
@@ -91,8 +102,10 @@ export interface FinanceOverviewResponse {
   monthTotalDiscount: number
   monthTotalPendingDiscount: number
   monthPendingDiscountBillCount: number
+  monthTotalOtherExpense: number
   monthBillCount: number
   pendingDiscountBills: FinanceBill[]
+  otherExpenses: FinanceOtherExpense[]
   history: FinanceDailyLedger[]
 }
 
@@ -146,6 +159,18 @@ export const financeApi = {
 
   deleteBill(billId: number): Promise<void> {
     return axiosClient.delete(`/finance/bills/${billId}`)
+  },
+
+  createOtherExpense(data: { date: string; amount: number; note: string }): Promise<FinanceOtherExpense> {
+    return axiosClient.post<any, FinanceOtherExpense>('/finance/other-expenses', data)
+  },
+
+  toggleOtherExpenseReturn(id: number): Promise<FinanceOtherExpense> {
+    return axiosClient.post<any, FinanceOtherExpense>(`/finance/other-expenses/${id}/toggle-return`, {})
+  },
+
+  deleteOtherExpense(id: number): Promise<void> {
+    return axiosClient.delete(`/finance/other-expenses/${id}`)
   },
 
   createChannel(data: {

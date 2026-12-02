@@ -14,6 +14,9 @@ namespace Nhaxuong.SERVICE.Services
         Task<FinanceBillDto> RecoverBillAsync(int billId, RecoverBillRequest? request);
         Task<FinanceBillDto> CollectDiscountAsync(int billId, CollectDiscountRequest? request);
         Task<bool> DeleteBillAsync(int billId);
+        Task<FinanceOtherExpenseDto> CreateOtherExpenseAsync(CreateOtherExpenseRequest request);
+        Task<FinanceOtherExpenseDto> ToggleOtherExpenseReturnAsync(int id);
+        Task<bool> DeleteOtherExpenseAsync(int id);
         Task<FinanceChannelDto> UpsertChannelAsync(int? id, UpsertFinanceChannelRequest request);
         Task<bool> DeleteChannelAsync(int id);
         Task<FinanceStoreDto> UpsertStoreAsync(int? id, UpsertFinanceStoreRequest request);
@@ -148,9 +151,14 @@ namespace Nhaxuong.SERVICE.Services
                     .Where(b => b.Date == prevLedger.Date)
                     .ToListAsync();
 
+                var prevOther = await _context.FinanceOtherExpenses
+                    .AsNoTracking()
+                    .Where(e => e.Date == prevLedger.Date && !e.IsReturned)
+                    .SumAsync(e => (long?)e.Amount) ?? 0;
+
                 var prevSpent = prevBills.Sum(b => b.Amount);
                 var prevRecovered = prevBills.Sum(b => b.RecoveredAmount);
-                carriedCapital = prevLedger.Capital - prevSpent + prevRecovered;
+                carriedCapital = prevLedger.Capital - prevSpent + prevRecovered - prevOther;
                 carriedHeld = prevLedger.HeldCapital;
                 carriedHeldNote = prevLedger.HeldNote;
             }
@@ -172,10 +180,12 @@ namespace Nhaxuong.SERVICE.Services
 
         private static FinanceDailyLedgerDto ComputeDaySummary(
             FinanceDailyLedger ledger,
-            List<FinanceBill> dayBills)
+            List<FinanceBill> dayBills,
+            List<FinanceOtherExpense>? dayOtherExpenses = null)
         {
             var spent = dayBills.Sum(b => b.Amount);
             var recovered = dayBills.Sum(b => b.RecoveredAmount);
+            var otherExp = (dayOtherExpenses ?? new List<FinanceOtherExpense>()).Where(e => !e.IsReturned).Sum(e => e.Amount);
             var collectedBills = dayBills.Where(b => b.IsDiscountCollected).ToList();
             var pendingBills = dayBills.Where(b => !b.IsDiscountCollected && b.TotalDiscountAmount > 0).ToList();
             var preDisc = collectedBills.Sum(b => b.PreDiscountAmount);
@@ -191,12 +201,14 @@ namespace Nhaxuong.SERVICE.Services
                 TotalSpent = spent,
                 TotalRecovered = recovered,
                 NegativeCapital = spent - recovered,
-                RemainingCapital = ledger.Capital - spent + recovered,
+                RemainingCapital = ledger.Capital - spent + recovered - otherExp,
                 TotalPreDiscount = preDisc,
                 TotalRefundDiscount = refDisc,
                 TotalDiscount = totDisc,
                 TotalPendingDiscount = pendingBills.Sum(b => b.TotalDiscountAmount),
                 PendingDiscountBillCount = pendingBills.Count,
+                TotalOtherExpense = otherExp,
+                OtherExpenseCount = dayOtherExpenses?.Count ?? 0,
                 BillCount = dayBills.Count
             };
         }
@@ -262,12 +274,30 @@ namespace Nhaxuong.SERVICE.Services
                 .Where(b => allLedgers.Select(l => l.Date).Contains(b.Date))
                 .ToListAsync();
 
+            var dayOtherExpenses = await _context.FinanceOtherExpenses
+                .AsNoTracking()
+                .Where(e => e.Date == cleanDate)
+                .OrderByDescending(e => e.Id)
+                .ToListAsync();
+
+            var monthOtherExpenses = await _context.FinanceOtherExpenses
+                .AsNoTracking()
+                .Where(e => e.Date.StartsWith(cleanMonth))
+                .ToListAsync();
+
+            var recentOtherExpenses = await _context.FinanceOtherExpenses
+                .AsNoTracking()
+                .Where(e => allLedgers.Select(l => l.Date).Contains(e.Date))
+                .ToListAsync();
+
             var billsByDate = recentBills.GroupBy(b => b.Date).ToDictionary(g => g.Key, g => g.ToList());
+            var otherByDate = recentOtherExpenses.GroupBy(e => e.Date).ToDictionary(g => g.Key, g => g.ToList());
 
             var history = allLedgers.Select(l =>
             {
                 var list = billsByDate.TryGetValue(l.Date, out var bList) ? bList : new List<FinanceBill>();
-                return ComputeDaySummary(l, list);
+                var oList = otherByDate.TryGetValue(l.Date, out var oFound) ? oFound : new List<FinanceOtherExpense>();
+                return ComputeDaySummary(l, list, oList);
             }).ToList();
 
             var channelDtos = channels.Select(c => new FinanceChannelDto
@@ -308,7 +338,7 @@ namespace Nhaxuong.SERVICE.Services
             {
                 Date = cleanDate,
                 Month = cleanMonth,
-                Ledger = ComputeDaySummary(ledger, dayBills),
+                Ledger = ComputeDaySummary(ledger, dayBills, dayOtherExpenses),
                 Bills = billDtos,
                 Channels = channelDtos,
                 DayBreakdown = BuildPieBreakdown(dayBills, channelMap),
@@ -321,8 +351,18 @@ namespace Nhaxuong.SERVICE.Services
                 MonthTotalDiscount = monthCollectedBills.Sum(b => b.TotalDiscountAmount),
                 MonthTotalPendingDiscount = monthPendingBills.Sum(b => b.TotalDiscountAmount),
                 MonthPendingDiscountBillCount = monthPendingBills.Count,
+                MonthTotalOtherExpense = monthOtherExpenses.Where(e => !e.IsReturned).Sum(e => e.Amount),
                 MonthBillCount = monthBills.Count,
                 PendingDiscountBills = monthPendingBills.Select(b => MapBillDto(b, channelMap)).ToList(),
+                OtherExpenses = dayOtherExpenses.Select(e => new FinanceOtherExpenseDto
+                {
+                    Id = e.Id,
+                    Date = e.Date,
+                    Amount = e.Amount,
+                    Note = e.Note,
+                    IsReturned = e.IsReturned,
+                    CreatedAt = e.CreatedAt.AddHours(7).ToString("HH:mm dd/MM")
+                }).ToList(),
                 History = history
             };
         }
@@ -367,7 +407,8 @@ namespace Nhaxuong.SERVICE.Services
             await _context.SaveChangesAsync();
 
             var dayBills = await _context.FinanceBills.AsNoTracking().Where(b => b.Date == ledger.Date).ToListAsync();
-            return ComputeDaySummary(ledger, dayBills);
+            var dayOther = await _context.FinanceOtherExpenses.AsNoTracking().Where(e => e.Date == ledger.Date).ToListAsync();
+            return ComputeDaySummary(ledger, dayBills, dayOther);
         }
 
         public async Task<FinanceBillDto> CreateBillAsync(CreateFinanceBillRequest request)
@@ -482,6 +523,66 @@ namespace Nhaxuong.SERVICE.Services
             var bill = await _context.FinanceBills.FirstOrDefaultAsync(b => b.Id == billId);
             if (bill == null) return false;
             _context.FinanceBills.Remove(bill);
+            await _context.SaveChangesAsync();
+            return true;
+        }
+
+        public async Task<FinanceOtherExpenseDto> CreateOtherExpenseAsync(CreateOtherExpenseRequest request)
+        {
+            if (request.Amount <= 0) throw new ArgumentException("Số tiền chi phí khác phải lớn hơn 0.");
+            var cleanDate = string.IsNullOrWhiteSpace(request.Date)
+                ? DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd")
+                : request.Date.Trim();
+
+            await GetOrCreateLedgerWithCarryoverAsync(cleanDate);
+            await DbPersistenceHelper.SyncSequenceAsync(_context, "FinanceOtherExpenses");
+
+            var entity = new FinanceOtherExpense
+            {
+                Date = cleanDate,
+                Amount = request.Amount,
+                Note = (request.Note ?? string.Empty).Trim(),
+                IsReturned = false,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _context.FinanceOtherExpenses.AddAsync(entity);
+            await _context.SaveChangesAsync();
+
+            return new FinanceOtherExpenseDto
+            {
+                Id = entity.Id,
+                Date = entity.Date,
+                Amount = entity.Amount,
+                Note = entity.Note,
+                IsReturned = entity.IsReturned,
+                CreatedAt = entity.CreatedAt.AddHours(7).ToString("HH:mm dd/MM")
+            };
+        }
+
+        public async Task<FinanceOtherExpenseDto> ToggleOtherExpenseReturnAsync(int id)
+        {
+            var entity = await _context.FinanceOtherExpenses.FirstOrDefaultAsync(e => e.Id == id)
+                ?? throw new KeyNotFoundException($"Không tìm thấy khoản chi khác #{id}");
+            entity.IsReturned = !entity.IsReturned;
+            await _context.SaveChangesAsync();
+
+            return new FinanceOtherExpenseDto
+            {
+                Id = entity.Id,
+                Date = entity.Date,
+                Amount = entity.Amount,
+                Note = entity.Note,
+                IsReturned = entity.IsReturned,
+                CreatedAt = entity.CreatedAt.AddHours(7).ToString("HH:mm dd/MM")
+            };
+        }
+
+        public async Task<bool> DeleteOtherExpenseAsync(int id)
+        {
+            var entity = await _context.FinanceOtherExpenses.FirstOrDefaultAsync(e => e.Id == id);
+            if (entity == null) return false;
+            _context.FinanceOtherExpenses.Remove(entity);
             await _context.SaveChangesAsync();
             return true;
         }

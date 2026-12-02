@@ -132,4 +132,24 @@ namespace Nhaxuong.MODEL.Entities
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
+
+    public class FinanceOtherExpense
+    {
+        [Key]
+        [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+        public int Id { get; set; }
+
+        [Required]
+        [MaxLength(20)]
+        public string Date { get; set; } = string.Empty; // yyyy-MM-dd
+
+        public long Amount { get; set; } = 0;
+
+        [MaxLength(500)]
+        public string Note { get; set; } = string.Empty; // VD: Tuấn mượn
+
+        public bool IsReturned { get; set; } = false; // Đã trả lại chưa
+
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    }
 }

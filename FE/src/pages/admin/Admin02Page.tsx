@@ -75,6 +75,11 @@ export function Admin02Page() {
   const [discountNoteInput, setDiscountNoteInput] = useState('')
   const [discountNoteSaving, setDiscountNoteSaving] = useState(false)
 
+  // Other Expenses (Chi phí khác trừ vốn)
+  const [otherAmountInput, setOtherAmountInput] = useState('')
+  const [otherNoteInput, setOtherNoteInput] = useState('')
+  const [creatingOther, setCreatingOther] = useState(false)
+
   // Daily Capital & Held Capital Form
   const [capitalInput, setCapitalInput] = useState('')
   const [heldCapitalInput, setHeldCapitalInput] = useState('')
@@ -290,6 +295,46 @@ export function Admin02Page() {
       alert('Lỗi lưu ghi chú giảm giá: ' + err.message)
     } finally {
       setDiscountNoteSaving(false)
+    }
+  }
+
+  const handleCreateOtherExpense = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const amt = parseDigits(otherAmountInput)
+    if (amt <= 0) return alert('Vui lòng nhập số tiền chi phí khác hợp lệ!')
+    setCreatingOther(true)
+    try {
+      await financeApi.createOtherExpense({
+        date: selectedDate,
+        amount: amt,
+        note: otherNoteInput.trim() || 'Chi phí khác',
+      })
+      setOtherAmountInput('')
+      setOtherNoteInput('')
+      await loadData()
+    } catch (err: any) {
+      alert('Lỗi thêm chi phí khác: ' + err.message)
+    } finally {
+      setCreatingOther(false)
+    }
+  }
+
+  const handleToggleOtherReturn = async (id: number) => {
+    try {
+      await financeApi.toggleOtherExpenseReturn(id)
+      await loadData()
+    } catch (err: any) {
+      alert('Lỗi cập nhật trạng thái hoàn lại: ' + err.message)
+    }
+  }
+
+  const handleDeleteOtherExpense = async (id: number) => {
+    if (!confirm('Xóa khoản chi phí khác này? Vốn sẽ được tính lại.')) return
+    try {
+      await financeApi.deleteOtherExpense(id)
+      await loadData()
+    } catch (err: any) {
+      alert('Lỗi xóa chi phí khác: ' + err.message)
     }
   }
 
@@ -738,6 +783,11 @@ export function Admin02Page() {
                     <div className="text-[11px] text-teal-300 font-semibold mt-1">
                       Vốn còn lại hôm nay: {fmtVnd(ledger?.remainingCapital)}
                     </div>
+                    {(ledger?.totalOtherExpense || 0) > 0 && (
+                      <div className="text-[10.5px] text-purple-300 font-semibold mt-0.5">
+                        Đã trừ chi phí khác: -{fmtVnd(ledger?.totalOtherExpense)}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1167,6 +1217,10 @@ export function Admin02Page() {
                         {fmtVnd(overview?.monthTotalPendingDiscount)} ({overview?.monthPendingDiscountBillCount || 0} bill)
                       </b>
                     </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Chi phí khác tháng (chưa trả):</span>
+                      <b className="text-purple-300">{fmtVnd(overview?.monthTotalOtherExpense)}</b>
+                    </div>
                     <div className="flex justify-between text-[11px] text-slate-400">
                       <span>Chi trước / Hoàn lại (POS):</span>
                       <span>
@@ -1178,6 +1232,124 @@ export function Admin02Page() {
                   </div>
                 </div>
               </div>
+            </div>
+
+            {/* CHI TIÊU CHI PHÍ KHÁC (TRỪ VÀO VỐN) */}
+            <div className="rounded-2xl border border-purple-500/30 bg-slate-900/90 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-xs sm:text-sm font-black uppercase text-purple-300 flex items-center gap-2">
+                    <Wallet className="w-4 h-4 text-purple-400" />
+                    <span>Chi Tiêu Chi Phí Khác (Trừ Vốn Ngày {selectedDate})</span>
+                  </h2>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Ghi các khoản chi ngoài bill (VD: Tuấn mượn, xăng xe...) — tự động trừ vào vốn ngày và tổng hợp theo tháng.
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 text-xs">
+                  <div className="px-3 py-1.5 rounded-xl bg-purple-950/50 border border-purple-500/30">
+                    <span className="text-slate-400">Ngày: </span>
+                    <b className="text-purple-300">{fmtVnd(ledger?.totalOtherExpense)}</b>
+                  </div>
+                  <div className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800">
+                    <span className="text-slate-400">Tháng {selectedMonth.slice(5)}: </span>
+                    <b className="text-purple-300">{fmtVnd(overview?.monthTotalOtherExpense)}</b>
+                  </div>
+                </div>
+              </div>
+
+              <form onSubmit={handleCreateOtherExpense} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <div className="sm:col-span-4 flex gap-1.5">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={otherAmountInput}
+                    onChange={(e) => {
+                      const n = parseDigits(e.target.value)
+                      setOtherAmountInput(n > 0 ? n.toLocaleString('vi-VN') : '')
+                    }}
+                    placeholder="Số tiền (VD: 1.000.000)"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-black text-purple-300"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const n = parseDigits(otherAmountInput) * 1000
+                      if (n > 0) setOtherAmountInput(n.toLocaleString('vi-VN'))
+                    }}
+                    className="px-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-black text-purple-300 hover:bg-slate-700 cursor-pointer shrink-0"
+                  >
+                    .000
+                  </button>
+                </div>
+
+                <div className="sm:col-span-5">
+                  <input
+                    type="text"
+                    value={otherNoteInput}
+                    onChange={(e) => setOtherNoteInput(e.target.value)}
+                    placeholder="Ghi chú chi phí khác (VD: Tuấn mượn, tiền xăng...)"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+
+                <div className="sm:col-span-3">
+                  <button
+                    type="submit"
+                    disabled={creatingOther}
+                    className="w-full py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black text-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {creatingOther ? 'Đang lưu...' : '+ Ghi Chi Phí Khác'}
+                  </button>
+                </div>
+              </form>
+
+              {overview && overview.otherExpenses.length > 0 && (
+                <div className="space-y-2 pt-1">
+                  {overview.otherExpenses.map((oe) => (
+                    <div
+                      key={oe.id}
+                      className={cn(
+                        'rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs',
+                        oe.isReturned
+                          ? 'bg-emerald-950/20 border-emerald-800/50 opacity-75'
+                          : 'bg-slate-950 border-slate-800'
+                      )}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className={cn('font-black text-sm', oe.isReturned ? 'line-through text-slate-400' : 'text-purple-300')}>
+                          {fmtVnd(oe.amount)}
+                        </span>
+                        <span className="font-semibold text-white">{oe.note || 'Chi phí khác'}</span>
+                        <span className="text-[10.5px] text-slate-400">{oe.createdAt}</span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleOtherReturn(oe.id)}
+                          className={cn(
+                            'px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition',
+                            oe.isReturned
+                              ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
+                              : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                          )}
+                        >
+                          {oe.isReturned ? '✅ Đã trả / Hoàn vốn' : 'Đánh dấu đã trả'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteOtherExpense(oe.id)}
+                          className="p-1.5 rounded-lg text-red-400 hover:bg-red-950/60 border border-slate-800 cursor-pointer"
+                          title="Xóa khoản chi khác"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* BILLS LIST FOR SELECTED DAY OR PENDING DISCOUNT */}
@@ -1397,6 +1569,7 @@ export function Admin02Page() {
                     <th className="py-2.5 px-3">Vốn Ngâm</th>
                     <th className="py-2.5 px-3">Đã Chi / Thu Hồi</th>
                     <th className="py-2.5 px-3">Âm Vốn</th>
+                    <th className="py-2.5 px-3">Chi Phí Khác</th>
                     <th className="py-2.5 px-3">Giảm Giá Ngày</th>
                     <th className="py-2.5 px-3 text-right">Xem</th>
                   </tr>
@@ -1416,6 +1589,9 @@ export function Admin02Page() {
                       </td>
                       <td className="py-2.5 px-3 font-bold text-rose-400">
                         {h.negativeCapital > 0 ? fmtVnd(h.negativeCapital) : '0 đ'}
+                      </td>
+                      <td className="py-2.5 px-3 font-bold text-purple-300">
+                        {h.totalOtherExpense > 0 ? fmtVnd(h.totalOtherExpense) : '0 đ'}
                       </td>
                       <td className="py-2.5 px-3 font-bold text-amber-400">{fmtVnd(h.totalDiscount)}</td>
                       <td className="py-2.5 px-3 text-right">
