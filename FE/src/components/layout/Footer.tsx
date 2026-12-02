@@ -65,9 +65,17 @@ export function Footer() {
             <div className="space-y-2.5 text-xs pt-1">
               <div className="flex items-start gap-2.5 text-slate-600 dark:text-slate-300">
                 <MapPin className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
-                <span>
-                  <b>Tổng Kho & Bãi Tập Kết:</b> Bãi ICD Tân Cảng, P. Bình Thắng, TP. Dĩ An, Bình Dương • Bãi Kho TP. Bảo Lộc, Lâm Đồng
-                </span>
+                <div className="space-y-1">
+                  <div className="font-bold text-slate-800 dark:text-slate-200">
+                    Tổng Kho & Bãi Tập Kết:
+                  </div>
+                  <ul className="space-y-0.5 text-slate-600 dark:text-slate-300">
+                    <li>• Bãi Lê Hồng Phong, Dĩ An</li>
+                    <li>• Bãi Võ Nguyên Giáp, Đồng Nai</li>
+                    <li>• Bãi Tân Uyên</li>
+                    <li>• Bãi Mỹ Phước Tân Vạn</li>
+                  </ul>
+                </div>
               </div>
               <div className="flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
                 <PhoneCall className="w-4 h-4 text-teal-600 shrink-0" />
