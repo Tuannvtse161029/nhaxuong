@@ -35,6 +35,7 @@ export const propertyApi = {
     if (filter?.minPrice) params.append('minPrice', filter.minPrice.toString())
     if (filter?.maxPrice) params.append('maxPrice', filter.maxPrice.toString())
     if (filter?.sortBy) params.append('sortBy', filter.sortBy)
+    params.append('pageSize', '200')
 
     const query = params.toString() ? `?${params.toString()}` : ''
     const res = await axiosClient.get<any, PagedResponse<Property> | Property[]>(`${API_ENDPOINTS.PROPERTIES.LIST}${query}`)

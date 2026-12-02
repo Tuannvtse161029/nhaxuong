@@ -1,4 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Nhaxuong.MODEL.Configurations;
+using Nhaxuong.MODEL.Entities;
 
 namespace Nhaxuong.API.CONTROLLER
 {
@@ -8,10 +11,12 @@ namespace Nhaxuong.API.CONTROLLER
     public class UploadsController : ControllerBase
     {
         private readonly IWebHostEnvironment _env;
+        private readonly AppDbContext _context;
 
-        public UploadsController(IWebHostEnvironment env)
+        public UploadsController(IWebHostEnvironment env, AppDbContext context)
         {
             _env = env;
+            _context = context;
         }
 
         /// <summary>
@@ -36,10 +41,36 @@ namespace Nhaxuong.API.CONTROLLER
                 var fileName = $"{Guid.NewGuid():N}_{Path.GetFileName(file.FileName)}";
                 var filePath = Path.Combine(uploadsDir, fileName);
 
-                using (var stream = new FileStream(filePath, FileMode.Create))
+                using var ms = new MemoryStream();
+                await file.CopyToAsync(ms);
+                var bytes = ms.ToArray();
+                await System.IO.File.WriteAllBytesAsync(filePath, bytes);
+
+                var ext = Path.GetExtension(fileName).ToLowerInvariant();
+                var contentType = ext switch
                 {
-                    await file.CopyToAsync(stream);
+                    ".jpg" or ".jpeg" => "image/jpeg",
+                    ".png" => "image/png",
+                    ".webp" => "image/webp",
+                    ".gif" => "image/gif",
+                    ".svg" => "image/svg+xml",
+                    _ => "application/octet-stream"
+                };
+
+                try
+                {
+                    await _context.UploadedAssets.AddAsync(new UploadedAsset
+                    {
+                        FileName = fileName,
+                        Category = "image",
+                        ContentType = contentType,
+                        BinaryData = bytes,
+                        Size = bytes.LongLength,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                    await _context.SaveChangesAsync();
                 }
+                catch { }
 
                 var url = $"/uploads/{fileName}";
                 return Ok(new { url, fileName, size = file.Length });
@@ -54,23 +85,11 @@ namespace Nhaxuong.API.CONTROLLER
         /// Xem / tải hình ảnh đã upload
         /// </summary>
         [HttpGet("{fileName}")]
-        public IActionResult GetImage(string fileName)
+        public async Task<IActionResult> GetImage(string fileName)
         {
             var uploadsDir = Path.Combine(_env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"), "uploads");
+            if (!Directory.Exists(uploadsDir)) Directory.CreateDirectory(uploadsDir);
             var filePath = Path.Combine(uploadsDir, fileName);
-
-            if (!System.IO.File.Exists(filePath))
-            {
-                var altPath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", fileName);
-                if (System.IO.File.Exists(altPath))
-                {
-                    filePath = altPath;
-                }
-                else
-                {
-                    return NotFound(new { message = "Không tìm thấy file: " + fileName });
-                }
-            }
 
             var ext = Path.GetExtension(fileName).ToLowerInvariant();
             var contentType = ext switch
@@ -83,7 +102,31 @@ namespace Nhaxuong.API.CONTROLLER
                 _ => "application/octet-stream"
             };
 
-            return PhysicalFile(filePath, contentType);
+            if (System.IO.File.Exists(filePath))
+            {
+                return PhysicalFile(filePath, contentType);
+            }
+
+            var altPath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", fileName);
+            if (System.IO.File.Exists(altPath))
+            {
+                return PhysicalFile(altPath, contentType);
+            }
+
+            // Fallback: Khôi phục từ Database PostgreSQL nếu container vừa khởi động lại
+            try
+            {
+                var dbAsset = await _context.UploadedAssets.AsNoTracking()
+                    .FirstOrDefaultAsync(a => a.FileName == fileName && a.Category == "image");
+                if (dbAsset?.BinaryData != null && dbAsset.BinaryData.Length > 0)
+                {
+                    try { await System.IO.File.WriteAllBytesAsync(filePath, dbAsset.BinaryData); } catch { }
+                    return File(dbAsset.BinaryData, dbAsset.ContentType);
+                }
+            }
+            catch { }
+
+            return NotFound(new { message = "Không tìm thấy file: " + fileName });
         }
 
         /// <summary>
@@ -151,8 +194,28 @@ namespace Nhaxuong.API.CONTROLLER
                     return PhysicalFile(appDir, ext == ".glb" ? "model/gltf-binary" : "application/octet-stream");
                 }
 
-                // 3. Nếu file không tồn tại trên ổ đĩa (do Render container khởi động lại hoặc deploy mới),
-                // tự động phân tích kích thước từ tên file (vd: nha_xuong_15x60_...) và sinh lại mã Three.js 3D ngay lập tức!
+                // 3. Khôi phục file 3D (HTML hoặc GLB) từ PostgreSQL nếu container Render vừa khởi động lại
+                try
+                {
+                    var dbAsset = await _context.UploadedAssets.AsNoTracking()
+                        .FirstOrDefaultAsync(a => a.FileName == fileName && a.Category == "3d");
+                    if (dbAsset != null)
+                    {
+                        if (!string.IsNullOrEmpty(dbAsset.TextContent))
+                        {
+                            try { await System.IO.File.WriteAllTextAsync(filePath, dbAsset.TextContent, System.Text.Encoding.UTF8); } catch { }
+                            return Content(dbAsset.TextContent, "text/html; charset=utf-8");
+                        }
+                        if (dbAsset.BinaryData != null && dbAsset.BinaryData.Length > 0)
+                        {
+                            try { await System.IO.File.WriteAllBytesAsync(filePath, dbAsset.BinaryData); } catch { }
+                            return File(dbAsset.BinaryData, dbAsset.ContentType);
+                        }
+                    }
+                }
+                catch { }
+
+                // 4. Fallback: nếu là file HTML 3D tự sinh chưa kịp lưu DB, phân tích kích thước và sinh lại
                 var fileExt = Path.GetExtension(fileName).ToLowerInvariant();
                 if (fileExt == ".html" || fileExt == ".htm")
                 {
@@ -170,10 +233,7 @@ namespace Nhaxuong.API.CONTROLLER
                     {
                         await System.IO.File.WriteAllTextAsync(filePath, fallbackHtml, System.Text.Encoding.UTF8);
                     }
-                    catch
-                    {
-                        // Bỏ qua lỗi ghi disk nếu container read-only
-                    }
+                    catch { }
 
                     return Content(fallbackHtml, "text/html; charset=utf-8");
                 }
@@ -187,7 +247,7 @@ namespace Nhaxuong.API.CONTROLLER
         }
 
         /// <summary>
-        /// Tải lên mô hình 3D tương tác (File HTML)
+        /// Tải lên mô hình 3D tương tác (File HTML hoặc GLB)
         /// </summary>
         [HttpPost("model3d")]
         [HttpPost("3d")]
@@ -216,10 +276,10 @@ namespace Nhaxuong.API.CONTROLLER
                 var fileName = $"{Guid.NewGuid():N}_{Path.GetFileName(file.FileName)}";
                 var filePath = Path.GetFullPath(Path.Combine(uploadsDir, fileName));
 
-                using (var stream = new FileStream(filePath, FileMode.Create))
-                {
-                    await file.CopyToAsync(stream);
-                }
+                using var ms = new MemoryStream();
+                await file.CopyToAsync(ms);
+                var bytes = ms.ToArray();
+                await System.IO.File.WriteAllBytesAsync(filePath, bytes);
 
                 var altDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "3d");
                 if (altDir != uploadsDir)
@@ -227,10 +287,28 @@ namespace Nhaxuong.API.CONTROLLER
                     try
                     {
                         if (!Directory.Exists(altDir)) Directory.CreateDirectory(altDir);
-                        System.IO.File.Copy(filePath, Path.Combine(altDir, fileName), true);
+                        await System.IO.File.WriteAllBytesAsync(Path.Combine(altDir, fileName), bytes);
                     }
                     catch { }
                 }
+
+                // Lưu đồng thời vào PostgreSQL UploadedAssets để không mất file khi Render restart
+                try
+                {
+                    var isHtml = ext == ".html" || ext == ".htm";
+                    await _context.UploadedAssets.AddAsync(new UploadedAsset
+                    {
+                        FileName = fileName,
+                        Category = "3d",
+                        ContentType = isHtml ? "text/html; charset=utf-8" : "model/gltf-binary",
+                        TextContent = isHtml ? System.Text.Encoding.UTF8.GetString(bytes) : null,
+                        BinaryData = isHtml ? null : bytes,
+                        Size = bytes.LongLength,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                    await _context.SaveChangesAsync();
+                }
+                catch { }
 
                 var url = $"/uploads/3d/{fileName}";
                 return Ok(new { url, fileName, size = file.Length });

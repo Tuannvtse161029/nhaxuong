@@ -92,12 +92,12 @@ const DEFAULT_FILTER: PropertyFilterState = {
 
 export function PropertyProvider({ children }: { children: ReactNode }) {
   const [properties, setProperties] = useState<Property[]>(() => {
-    const saved = storage.getItem<Property[]>('nhaxuong_properties_v4', INITIAL_PROPERTIES)
+    const saved = storage.getItem<Property[]>('nhaxuong_properties_v6', INITIAL_PROPERTIES)
     const existingIds = new Set(saved.map((p) => p.id))
     const missing = INITIAL_PROPERTIES.filter((p) => !existingIds.has(p.id))
     if (missing.length > 0) {
       const merged = [...missing, ...saved]
-      storage.setItem('nhaxuong_properties_v4', merged)
+      storage.setItem('nhaxuong_properties_v6', merged)
       return merged
     }
     return saved
@@ -188,6 +188,34 @@ export function PropertyProvider({ children }: { children: ReactNode }) {
           }
         })
         .catch(() => {})
+      propertyApi
+        .getNotices()
+        .then((list) => {
+          if (Array.isArray(list) && list.length > 0) {
+            setNotices(list)
+            storage.setItem('nhaxuong_notices_v6', list)
+          }
+        })
+        .catch(() => {})
+
+      propertyApi
+        .getTicker()
+        .then((res) => {
+          if (res?.ticker) {
+            setActiveNoticeText(res.ticker)
+          }
+        })
+        .catch(() => {})
+
+      propertyApi
+        .getSubscribers()
+        .then((list) => {
+          if (Array.isArray(list) && list.length > 0) {
+            setSubscribers(list)
+            storage.setItem('nhaxuong_subscribers_v6', list)
+          }
+        })
+        .catch(() => {})
     }
   }, [])
 
@@ -209,7 +237,7 @@ export function PropertyProvider({ children }: { children: ReactNode }) {
   }, [subscribers])
 
   useEffect(() => {
-    storage.setItem('nhaxuong_saved_ids_v3', savedPropertyIds)
+    storage.setItem('nhaxuong_saved_ids_v6', savedPropertyIds)
   }, [savedPropertyIds])
 
   const setFilterState = (updater: Partial<PropertyFilterState> | ((prev: PropertyFilterState) => PropertyFilterState)) => {
@@ -354,6 +382,7 @@ export function PropertyProvider({ children }: { children: ReactNode }) {
   // Properties CRUD
   const addProperty = async (property: Omit<Property, 'id' | 'created'>, triggerEmail = true): Promise<Property> => {
     let finalProp: Property
+    let persistenceWarn: string | null = null
     const model3d = property.model3dUrl || property.model3DUrl || null
     const drawing2d = property.drawing2DUrl || null
     const payload = {
@@ -365,33 +394,23 @@ export function PropertyProvider({ children }: { children: ReactNode }) {
     }
 
     if (!ENV.USE_MOCK_API) {
-      try {
-        const res = await propertyApi.createProperty(payload as any)
-        const returnedModel3d = (res as any)?.model3dUrl || (res as any)?.model3DUrl || model3d || null
-        const returnedDrawing2d = (res as any)?.drawing2DUrl || (res as any)?.drawing2dUrl || drawing2d || null
-        finalProp = {
-          ...property,
-          ...res,
-          model3dUrl: returnedModel3d,
-          model3DUrl: returnedModel3d,
-          drawing2DUrl: returnedDrawing2d,
-          id: res.id || ('prop-' + Date.now()),
-          created: res.created || 'Vừa xong',
-          emailNotified: triggerEmail,
-          images: (res.images && res.images.length > 0) ? res.images : property.images,
-          gallery: (res.gallery && res.gallery.length > 0) ? res.gallery : property.gallery,
-        }
-      } catch (err: any) {
-        console.warn('API sync warning:', err.message)
-        finalProp = {
-          ...property,
-          model3dUrl: model3d,
-          model3DUrl: model3d,
-          drawing2DUrl: drawing2d,
-          id: 'prop-' + Date.now(),
-          created: 'Vừa xong',
-          emailNotified: triggerEmail,
-        }
+      const res: any = await propertyApi.createProperty(payload as any)
+      if (res?.dbPersisted === false) {
+        persistenceWarn = res.persistenceWarning || 'Database chưa lưu được bài đăng này (chỉ lưu tạm RAM).'
+      }
+      const returnedModel3d = res?.model3dUrl || res?.model3DUrl || model3d || null
+      const returnedDrawing2d = res?.drawing2DUrl || res?.drawing2dUrl || drawing2d || null
+      finalProp = {
+        ...property,
+        ...res,
+        model3dUrl: returnedModel3d,
+        model3DUrl: returnedModel3d,
+        drawing2DUrl: returnedDrawing2d,
+        id: res.id || ('prop-' + Date.now()),
+        created: res.created || 'Vừa xong',
+        emailNotified: triggerEmail,
+        images: (res.images && res.images.length > 0) ? res.images : property.images,
+        gallery: (res.gallery && res.gallery.length > 0) ? res.gallery : property.gallery,
       }
     } else {
       finalProp = {
@@ -407,13 +426,16 @@ export function PropertyProvider({ children }: { children: ReactNode }) {
 
     setProperties((prev) => [finalProp, ...prev])
 
-    if (triggerEmail) {
+    if (persistenceWarn) {
+      alert(`⚠️ CẢNH BÁO LƯU TRỮ:\n${persistenceWarn}\n\nBài vừa đăng hiện chỉ nằm tạm trên bộ nhớ máy chủ, sẽ bị mất nếu Backend khởi động lại!`)
+      showToast('⚠️ Cảnh báo: Server mất kết nối Database, bài chỉ lưu tạm RAM!', 'info')
+    } else if (triggerEmail) {
       showToast(
-        `Đã kích hoạt <b>Email Broadcast Real-time:</b> Thông báo sản phẩm mới tới các khách hàng quan tâm!`,
+        `Đã lưu Database & kích hoạt <b>Email Broadcast Real-time:</b> Thông báo sản phẩm mới!`,
         'email'
       )
     } else {
-      showToast('Đã đăng tin mới thành công!', 'success')
+      showToast('Đã đăng tin mới & lưu vĩnh viễn vào Database!', 'success')
     }
 
     return finalProp
@@ -428,11 +450,18 @@ export function PropertyProvider({ children }: { children: ReactNode }) {
       ...(drawing2d !== undefined ? { drawing2DUrl: drawing2d } : {}),
     }
 
+    let persistenceWarn: string | null = null
+    let savedServerProp: any = null
     if (!ENV.USE_MOCK_API) {
-      try {
-        await propertyApi.updateProperty(id, normalizedUpdate as any)
-      } catch (err: any) {
-        console.warn('API sync warning:', err.message)
+      if (String(id).startsWith('prop-')) {
+        // Sample local item promoted to real DB item
+        const baseItem = properties.find((p) => String(p.id) === String(id))
+        savedServerProp = await propertyApi.createProperty({ ...baseItem, ...normalizedUpdate } as any)
+      } else {
+        savedServerProp = await propertyApi.updateProperty(id, normalizedUpdate as any)
+      }
+      if (savedServerProp?.dbPersisted === false) {
+        persistenceWarn = savedServerProp.persistenceWarning || 'Database chưa đồng bộ được cập nhật này.'
       }
     }
 
@@ -440,27 +469,29 @@ export function PropertyProvider({ children }: { children: ReactNode }) {
     setProperties((prev) =>
       prev.map((p) => {
         if (String(p.id) === String(id)) {
-          updatedResult = { ...p, ...normalizedUpdate }
+          updatedResult = { ...p, ...normalizedUpdate, ...(savedServerProp?.id ? { id: savedServerProp.id } : {}) }
           return updatedResult
         }
         return p
       })
     )
 
-    if (triggerBroadcast) {
+    if (persistenceWarn) {
+      alert(`⚠️ CẢNH BÁO LƯU TRỮ:\n${persistenceWarn}`)
+      showToast('⚠️ Cảnh báo: Database mất kết nối, cập nhật chỉ lưu tạm RAM!', 'info')
+    } else if (triggerBroadcast) {
       showToast(
         `Đã gửi Email thông báo cập nhật giá & mặt bằng tới các khách hàng quan tâm!`,
         'email'
       )
     } else {
-      showToast('Đã lưu cập nhật thông tin thành công')
+      showToast('Đã lưu cập nhật thông tin vào Database thành công', 'success')
     }
 
     return updatedResult || ({ id, ...updated } as Property)
   }
 
   const deleteProperty = async (id: string | number): Promise<void> => {
-    setProperties((prev) => prev.filter((p) => String(p.id) !== String(id)))
     if (!ENV.USE_MOCK_API) {
       try {
         await propertyApi.deleteProperty(id)
@@ -468,18 +499,31 @@ export function PropertyProvider({ children }: { children: ReactNode }) {
         console.warn('API sync warning:', err.message)
       }
     }
+    setProperties((prev) => prev.filter((p) => String(p.id) !== String(id)))
     showToast('Đã xóa mặt hàng khỏi hệ thống')
   }
 
   // Categories CRUD
   const addCategory = (cat: Category) => {
-    setCategories((prev) => [...prev, cat])
     if (!ENV.USE_MOCK_API) {
-      propertyApi.createCategory(cat).catch((err) => {
-        console.warn('API sync warning:', err.message)
-      })
+      propertyApi
+        .createCategory(cat)
+        .then((created: any) => {
+          setCategories((prev) => [...prev, { ...cat, ...created }])
+          if (created?.dbPersisted === false) {
+            showToast(`⚠️ Danh mục "${cat.name}" chỉ lưu tạm RAM (Database mất kết nối)`, 'info')
+          } else {
+            showToast(`Đã thêm danh mục mới: ${cat.name}`, 'success')
+          }
+        })
+        .catch((err) => {
+          console.warn('API sync warning:', err.message)
+          showToast(`Lỗi lưu danh mục: ${err.message}`, 'info')
+        })
+    } else {
+      setCategories((prev) => [...prev, cat])
+      showToast(`Đã thêm danh mục mới: ${cat.name}`)
     }
-    showToast(`Đã thêm danh mục mới: ${cat.name}`)
   }
 
   const updateCategory = (id: number, cat: Partial<Category>) => {
@@ -508,19 +552,34 @@ export function PropertyProvider({ children }: { children: ReactNode }) {
 
   // Notices
   const addNotice = (n: Omit<Notice, 'id' | 'createdAt'>) => {
-    const newNotice: Notice = {
+    const tempId = 'not-' + Date.now()
+    const tempNotice: Notice = {
       ...n,
-      id: 'not-' + Date.now(),
+      id: tempId,
       createdAt: new Date().toISOString().split('T')[0],
     }
-    setNotices((prev) => [newNotice, ...prev])
-    setActiveNoticeText(newNotice.title)
+    setNotices((prev) => [tempNotice, ...prev])
+    setActiveNoticeText(tempNotice.title)
     if (!ENV.USE_MOCK_API) {
-      propertyApi.createNotice(n).catch((err) => {
-        console.warn('API sync warning:', err.message)
-      })
+      propertyApi
+        .createNotice(n)
+        .then((created: any) => {
+          if (created?.id) {
+            setNotices((prev) => prev.map((item) => (item.id === tempId ? created : item)))
+          }
+          if (created?.dbPersisted === false) {
+            showToast('⚠️ Thông báo chỉ lưu tạm RAM vì mất kết nối Database!', 'info')
+          } else {
+            showToast('Đã đăng thông báo mới lên Database & trang chủ', 'success')
+          }
+        })
+        .catch((err) => {
+          console.warn('API sync warning:', err.message)
+          showToast(`⚠️ Lỗi lưu thông báo xuống Backend: ${err.message}`, 'info')
+        })
+    } else {
+      showToast('Đã đăng thông báo mới lên trang chủ')
     }
-    showToast('Đã đăng thông báo mới lên trang chủ')
   }
 
   const deleteNotice = (id: string | number) => {

@@ -38,6 +38,8 @@ namespace Nhaxuong.SERVICE.DTOs.Response
         public string Desc { get; set; } = string.Empty;
         public bool EmailNotified { get; set; } = false;
         public string Created { get; set; } = string.Empty;
+        public bool? DbPersisted { get; set; }
+        public string? PersistenceWarning { get; set; }
     }
 
     public class CategoryDto
@@ -48,6 +50,8 @@ namespace Nhaxuong.SERVICE.DTOs.Response
         public string Icon { get; set; } = "Warehouse";
         public string Desc { get; set; } = string.Empty;
         public bool Active { get; set; } = true;
+        public bool? DbPersisted { get; set; }
+        public string? PersistenceWarning { get; set; }
     }
 
     public class SubscriberDto
@@ -59,6 +63,8 @@ namespace Nhaxuong.SERVICE.DTOs.Response
         public string Channel { get; set; } = "email";
         public string Status { get; set; } = "Đang Nhận Tin";
         public string Time { get; set; } = string.Empty;
+        public bool? DbPersisted { get; set; }
+        public string? PersistenceWarning { get; set; }
     }
 
     public class NoticeDto
@@ -69,5 +75,7 @@ namespace Nhaxuong.SERVICE.DTOs.Response
         public string Badge { get; set; } = "Thông Báo";
         public bool Active { get; set; } = true;
         public string CreatedAt { get; set; } = string.Empty;
+        public bool? DbPersisted { get; set; }
+        public string? PersistenceWarning { get; set; }
     }
 }

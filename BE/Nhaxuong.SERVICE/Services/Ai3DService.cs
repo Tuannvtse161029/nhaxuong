@@ -1,7 +1,10 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Nhaxuong.MODEL.Configurations;
+using Nhaxuong.MODEL.Entities;
 
 namespace Nhaxuong.SERVICE.Services
 {
@@ -37,13 +40,15 @@ namespace Nhaxuong.SERVICE.Services
     {
         private readonly IConfiguration _config;
         private readonly IHttpClientFactory _httpClientFactory;
+        private readonly AppDbContext _context;
         private readonly string _apiKey;
         private readonly string _modelName;
 
-        public Ai3DService(IConfiguration config, IHttpClientFactory httpClientFactory)
+        public Ai3DService(IConfiguration config, IHttpClientFactory httpClientFactory, AppDbContext context)
         {
             _config = config;
             _httpClientFactory = httpClientFactory;
+            _context = context;
             _apiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY")
                 ?? _config["Gemini:ApiKey"]
                 ?? "";
@@ -182,6 +187,28 @@ namespace Nhaxuong.SERVICE.Services
             catch (Exception ex)
             {
                 Console.WriteLine($"[Ai3DService] Write file error: {ex.Message}");
+            }
+
+            try
+            {
+                var existingAsset = await _context.UploadedAssets.FirstOrDefaultAsync(a => a.FileName == fileName);
+                if (existingAsset == null)
+                {
+                    await _context.UploadedAssets.AddAsync(new UploadedAsset
+                    {
+                        FileName = fileName,
+                        Category = "3d",
+                        ContentType = "text/html; charset=utf-8",
+                        TextContent = htmlCode,
+                        Size = Encoding.UTF8.GetByteCount(htmlCode),
+                        CreatedAt = DateTime.UtcNow
+                    });
+                    await _context.SaveChangesAsync();
+                }
+            }
+            catch (Exception dbEx)
+            {
+                Console.WriteLine($"[Ai3DService] DB asset sync warning: {dbEx.Message}");
             }
 
             return new Ai3DResponse

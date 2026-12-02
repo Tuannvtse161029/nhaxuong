@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
   Boxes,
   Tags,
@@ -20,11 +20,14 @@ import {
   Mail,
   MapPin,
   ExternalLink,
+  AlertTriangle,
+  Database,
 } from 'lucide-react'
 import { useProperties } from '@/context/PropertyContext'
 import { AdminPropertyModal } from '@/components/admin/AdminPropertyModal'
 import { AdminAi3DModal } from '@/components/admin/AdminAi3DModal'
 import { formatCurrency } from '@/utils/formatters'
+import { ENV } from '@/config/env.config'
 import { cn } from '@/utils/cn'
 
 type AdminSubTab = 'crud' | 'categories' | 'publish' | 'subscribers' | 'notices' | 'ai3d'
@@ -62,6 +65,35 @@ export function AdminPortalPage() {
   const [newNoticeTitle, setNewNoticeTitle] = useState('')
   const [newNoticeContent, setNewNoticeContent] = useState('')
   const [newNoticeBadge, setNewNoticeBadge] = useState('Thông Báo')
+
+  // Live Backend Database Health Status
+  const [dbHealth, setDbHealth] = useState<{
+    checked: boolean
+    connected: boolean
+    error?: string | null
+    propertyCount?: number
+  }>({ checked: false, connected: true })
+
+  useEffect(() => {
+    const baseRoot = ENV.API_BASE_URL.replace(/\/api\/?$/, '').replace(/\/+$/, '')
+    fetch(`${baseRoot}/healthz`)
+      .then((r) => r.json())
+      .then((data) => {
+        setDbHealth({
+          checked: true,
+          connected: data?.database === 'Connected',
+          error: data?.databaseError || null,
+          propertyCount: data?.propertyCount,
+        })
+      })
+      .catch(() => {
+        setDbHealth({
+          checked: true,
+          connected: false,
+          error: 'Không kết nối được tới máy chủ Backend.',
+        })
+      })
+  }, [])
 
   // Calculate statistics
   const totalListedValue = properties.reduce((acc, cur) => acc + (cur.price || 0), 0)
@@ -112,6 +144,35 @@ export function AdminPortalPage() {
 
   return (
     <div className="space-y-6">
+      {/* Live Database Connection Alert Banner */}
+      {dbHealth.checked && !dbHealth.connected && (
+        <div className="flex items-start gap-3 rounded-2xl border-2 border-red-500/60 bg-red-50 dark:bg-red-950/50 p-4 text-xs text-red-900 dark:text-red-200 shadow-sm">
+          <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <div className="font-black text-red-700 dark:text-red-300 uppercase">
+              Cảnh Báo: Database PostgreSQL (Supabase) Đang Mất Kết Nối!
+            </div>
+            <p>
+              Mọi bài đăng/tin mới tạo lúc này chỉ đang lưu tạm trong RAM của server Render và <b>sẽ bị mất khi server khởi động lại hoặc ngủ đông</b>.
+            </p>
+            {dbHealth.error && (
+              <p className="font-mono text-[11px] bg-red-100/80 dark:bg-red-900/60 px-2.5 py-1 rounded-lg break-all">
+                Chi tiết lỗi: {dbHealth.error}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {dbHealth.checked && dbHealth.connected && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/30 px-4 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+          <Database className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>
+            Database PostgreSQL đang kết nối ổn định ({dbHealth.propertyCount ?? properties.length} bài đăng lưu trữ vĩnh viễn).
+          </span>
+        </div>
+      )}
+
       {/* Admin Alert Banner */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-teal-500/30 bg-teal-950/20 p-4 text-xs text-teal-900 dark:border-teal-900/60 dark:bg-teal-950/40 dark:text-teal-200">
         <div className="flex items-center gap-2">

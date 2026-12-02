@@ -86,28 +86,62 @@ namespace Nhaxuong.SERVICE.Services
 
         public async Task<List<CategoryDto>> GetAllAsync()
         {
-            var store = GetStore();
-            await Task.Yield();
-            return new List<CategoryDto>(store);
+            try
+            {
+                var dbCats = await _context.Categories.AsNoTracking().OrderBy(c => c.Id).ToListAsync();
+                var existingCodes = new HashSet<string>(dbCats.Select(c => c.Code.ToUpper()));
+                bool added = false;
+                foreach (var def in DbPersistenceHelper.GetDefaultCategoryEntities())
+                {
+                    if (!existingCodes.Contains(def.Code.ToUpper()))
+                    {
+                        def.CreatedAt = DateTime.UtcNow;
+                        await DbPersistenceHelper.SyncSequenceAsync(_context, "Categories");
+                        await _context.Categories.AddAsync(def);
+                        added = true;
+                    }
+                }
+                if (added)
+                {
+                    await _context.SaveChangesAsync();
+                    dbCats = await _context.Categories.AsNoTracking().OrderBy(c => c.Id).ToListAsync();
+                }
+
+                DbPersistenceHelper.MarkConnected();
+                var dtos = dbCats.Select(c => new CategoryDto
+                {
+                    Id = c.Id,
+                    Code = c.Code,
+                    Name = c.Name,
+                    Icon = c.Icon,
+                    Desc = c.Desc,
+                    Active = c.Active,
+                    DbPersisted = true
+                }).ToList();
+                lock (_catLock)
+                {
+                    _categoryStore = dtos;
+                    SaveStoreNoLock(dtos);
+                }
+                return dtos;
+            }
+            catch (Exception ex)
+            {
+                DbPersistenceHelper.MarkDisconnected(ex);
+                var store = GetStore();
+                return new List<CategoryDto>(store);
+            }
         }
 
         public async Task<CategoryDto> CreateAsync(CreateCategoryRequest request)
         {
-            var store = GetStore();
             var code = string.IsNullOrWhiteSpace(request.Code)
                 ? "CAT_" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
                 : request.Code.Trim().ToUpper();
 
-            var exists = store.Any(c => c.Code.Equals(code, StringComparison.OrdinalIgnoreCase));
-            if (exists)
-            {
-                throw new InvalidOperationException($"Danh mục với mã '{code}' đã tồn tại.");
-            }
-
-            var nextId = (store.Count > 0 ? store.Max(c => c.Id) : 8) + 1;
             var dto = new CategoryDto
             {
-                Id = nextId,
+                Id = 0,
                 Code = code,
                 Name = request.Name,
                 Icon = string.IsNullOrWhiteSpace(request.Icon) ? "Warehouse" : request.Icon,
@@ -115,15 +149,14 @@ namespace Nhaxuong.SERVICE.Services
                 Active = request.Active
             };
 
-            lock (_catLock)
-            {
-                store.Add(dto);
-                SaveStoreNoLock(store);
-            }
-
-            // Sync with DB if possible
             try
             {
+                var existsDb = await _context.Categories.AnyAsync(c => c.Code.ToUpper() == code);
+                if (existsDb)
+                {
+                    throw new InvalidOperationException($"Danh mục với mã '{code}' đã tồn tại.");
+                }
+
                 var entity = new Category
                 {
                     Code = dto.Code,
@@ -133,88 +166,138 @@ namespace Nhaxuong.SERVICE.Services
                     Active = dto.Active,
                     CreatedAt = DateTime.UtcNow
                 };
-                await _context.Categories.AddAsync(entity);
-                await _context.SaveChangesAsync();
-                if (entity.Id > 0 && entity.Id != dto.Id)
+                try
                 {
-                    dto.Id = entity.Id;
-                    lock (_catLock) { SaveStoreNoLock(store); }
+                    await _context.Categories.AddAsync(entity);
+                    await _context.SaveChangesAsync();
                 }
+                catch (Exception insEx) when (DbPersistenceHelper.IsUniqueIdViolation(insEx))
+                {
+                    _context.Entry(entity).State = EntityState.Detached;
+                    await DbPersistenceHelper.SyncSequenceAsync(_context, "Categories");
+                    entity = new Category
+                    {
+                        Code = dto.Code,
+                        Name = dto.Name,
+                        Icon = dto.Icon,
+                        Desc = dto.Desc,
+                        Active = dto.Active,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    await _context.Categories.AddAsync(entity);
+                    await _context.SaveChangesAsync();
+                }
+
+                dto.Id = entity.Id;
+                dto.DbPersisted = true;
+                DbPersistenceHelper.MarkConnected();
+                var store = GetStore();
+                lock (_catLock)
+                {
+                    store.RemoveAll(c => c.Id == dto.Id || c.Code == dto.Code);
+                    store.Add(dto);
+                    SaveStoreNoLock(store);
+                }
+                return dto;
+            }
+            catch (InvalidOperationException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[CategoryService] DB sync warning: {ex.Message}");
+                DbPersistenceHelper.MarkDisconnected(ex);
+                var store = GetStore();
+                if (store.Any(c => c.Code.Equals(code, StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new InvalidOperationException($"Danh mục với mã '{code}' đã tồn tại.");
+                }
+                lock (_catLock)
+                {
+                    dto.Id = (store.Count > 0 ? store.Max(c => c.Id) : 8) + 1;
+                    dto.DbPersisted = false;
+                    dto.PersistenceWarning = $"Database offline: {DbPersistenceHelper.LastDatabaseError}";
+                    store.Add(dto);
+                    SaveStoreNoLock(store);
+                }
+                return dto;
             }
-
-            return dto;
         }
 
         public async Task<CategoryDto> UpdateAsync(int id, CreateCategoryRequest request)
         {
             var store = GetStore();
-            var item = store.FirstOrDefault(c => c.Id == id);
-            if (item == null)
-            {
-                throw new KeyNotFoundException($"Không tìm thấy danh mục với mã id {id}");
-            }
-
-            item.Name = request.Name;
-            if (!string.IsNullOrWhiteSpace(request.Icon)) item.Icon = request.Icon;
-            if (request.Desc != null) item.Desc = request.Desc;
-            item.Active = request.Active;
-
-            lock (_catLock)
-            {
-                SaveStoreNoLock(store);
-            }
-
             try
             {
                 var entity = await _context.Categories.FirstOrDefaultAsync(c => c.Id == id);
-                if (entity != null)
+                DbPersistenceHelper.MarkConnected();
+                if (entity == null) throw new KeyNotFoundException($"Không tìm thấy danh mục với mã id {id}");
+
+                entity.Name = request.Name;
+                if (!string.IsNullOrWhiteSpace(request.Icon)) entity.Icon = request.Icon;
+                if (request.Desc != null) entity.Desc = request.Desc;
+                entity.Active = request.Active;
+                await _context.SaveChangesAsync();
+
+                var dto = new CategoryDto
                 {
-                    entity.Name = item.Name;
-                    entity.Icon = item.Icon;
-                    entity.Desc = item.Desc;
-                    entity.Active = item.Active;
-                    await _context.SaveChangesAsync();
+                    Id = entity.Id,
+                    Code = entity.Code,
+                    Name = entity.Name,
+                    Icon = entity.Icon,
+                    Desc = entity.Desc,
+                    Active = entity.Active,
+                    DbPersisted = true
+                };
+                lock (_catLock)
+                {
+                    var idx = store.FindIndex(c => c.Id == id);
+                    if (idx >= 0) store[idx] = dto; else store.Add(dto);
+                    SaveStoreNoLock(store);
                 }
+                return dto;
+            }
+            catch (KeyNotFoundException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[CategoryService] DB sync warning: {ex.Message}");
+                DbPersistenceHelper.MarkDisconnected(ex);
+                var item = store.FirstOrDefault(c => c.Id == id)
+                    ?? throw new KeyNotFoundException($"Không tìm thấy danh mục với mã id {id}");
+                item.Name = request.Name;
+                if (!string.IsNullOrWhiteSpace(request.Icon)) item.Icon = request.Icon;
+                if (request.Desc != null) item.Desc = request.Desc;
+                item.Active = request.Active;
+                item.DbPersisted = false;
+                item.PersistenceWarning = $"Database offline: {DbPersistenceHelper.LastDatabaseError}";
+                lock (_catLock) { SaveStoreNoLock(store); }
+                return item;
             }
-
-            return item;
         }
 
         public async Task<bool> DeleteAsync(int id)
         {
             var store = GetStore();
-            var item = store.FirstOrDefault(c => c.Id == id);
-            if (item == null) return false;
-
-            lock (_catLock)
-            {
-                store.Remove(item);
-                SaveStoreNoLock(store);
-            }
-
             try
             {
                 var entity = await _context.Categories.FirstOrDefaultAsync(c => c.Id == id);
-                if (entity != null)
-                {
-                    _context.Categories.Remove(entity);
-                    await _context.SaveChangesAsync();
-                }
+                DbPersistenceHelper.MarkConnected();
+                if (entity == null) return false;
+                _context.Categories.Remove(entity);
+                await _context.SaveChangesAsync();
+                lock (_catLock) { store.RemoveAll(c => c.Id == id); SaveStoreNoLock(store); }
+                return true;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[CategoryService] DB sync warning: {ex.Message}");
+                DbPersistenceHelper.MarkDisconnected(ex);
+                var item = store.FirstOrDefault(c => c.Id == id);
+                if (item == null) return false;
+                lock (_catLock) { store.Remove(item); SaveStoreNoLock(store); }
+                return true;
             }
-
-            return true;
         }
 
         public async Task<bool> DeleteAsync(string codeOrId)
@@ -226,30 +309,24 @@ namespace Nhaxuong.SERVICE.Services
 
             var store = GetStore();
             var normalizedCode = codeOrId.Trim().ToUpper();
-            var item = store.FirstOrDefault(c => c.Code.ToUpper() == normalizedCode);
-            if (item == null) return false;
-
-            lock (_catLock)
-            {
-                store.Remove(item);
-                SaveStoreNoLock(store);
-            }
-
             try
             {
-                var entity = await _context.Categories.FirstOrDefaultAsync(c => c.Code == normalizedCode);
-                if (entity != null)
-                {
-                    _context.Categories.Remove(entity);
-                    await _context.SaveChangesAsync();
-                }
+                var entity = await _context.Categories.FirstOrDefaultAsync(c => c.Code.ToUpper() == normalizedCode);
+                DbPersistenceHelper.MarkConnected();
+                if (entity == null) return false;
+                _context.Categories.Remove(entity);
+                await _context.SaveChangesAsync();
+                lock (_catLock) { store.RemoveAll(c => c.Code.ToUpper() == normalizedCode); SaveStoreNoLock(store); }
+                return true;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[CategoryService] DB sync warning: {ex.Message}");
+                DbPersistenceHelper.MarkDisconnected(ex);
+                var item = store.FirstOrDefault(c => c.Code.ToUpper() == normalizedCode);
+                if (item == null) return false;
+                lock (_catLock) { store.Remove(item); SaveStoreNoLock(store); }
+                return true;
             }
-
-            return true;
         }
 
         private static List<CategoryDto> GetDefaultCategories()
@@ -343,14 +420,50 @@ namespace Nhaxuong.SERVICE.Services
 
         public async Task<List<SubscriberDto>> GetAllAsync()
         {
-            var store = GetStore();
-            await Task.Yield();
-            return new List<SubscriberDto>(store);
+            try
+            {
+                var dbSubs = await _context.Subscribers.AsNoTracking().OrderByDescending(s => s.CreatedAt).ToListAsync();
+                if (dbSubs.Count == 0)
+                {
+                    var defaults = new List<Subscriber>
+                    {
+                        new() { Id = "sub-1", Name = "Công Ty Cơ Khí & Xây Dựng Nam Phát", Email = "namphat.invest@gmail.com", Phone = "0903123456", Channel = "email", Status = "Đang Nhận Tin", CreatedAt = DateTime.UtcNow },
+                        new() { Id = "sub-2", Name = "Đặng Minh Quân (Nhà Thầu KCN Sóng Thần)", Email = "quan.dang@logistics.vn", Phone = "0918765432", Channel = "hotline", Status = "Đang Nhận Tin", CreatedAt = DateTime.UtcNow }
+                    };
+                    await _context.Subscribers.AddRangeAsync(defaults);
+                    await _context.SaveChangesAsync();
+                    dbSubs = defaults;
+                }
+
+                DbPersistenceHelper.MarkConnected();
+                var dtos = dbSubs.Select(s => new SubscriberDto
+                {
+                    Id = s.Id,
+                    Name = s.Name,
+                    Email = s.Email,
+                    Phone = s.Phone,
+                    Channel = s.Channel,
+                    Status = s.Status,
+                    Time = s.CreatedAt.ToString("HH:mm dd/MM/yyyy"),
+                    DbPersisted = true
+                }).ToList();
+                lock (_subLock)
+                {
+                    _subStore = dtos;
+                    SaveStoreNoLock(dtos);
+                }
+                return dtos;
+            }
+            catch (Exception ex)
+            {
+                DbPersistenceHelper.MarkDisconnected(ex);
+                var store = GetStore();
+                return new List<SubscriberDto>(store);
+            }
         }
 
         public async Task<SubscriberDto> CreateAsync(CreateSubscriberRequest request)
         {
-            var store = GetStore();
             var dto = new SubscriberDto
             {
                 Id = "sub-" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
@@ -361,12 +474,6 @@ namespace Nhaxuong.SERVICE.Services
                 Status = "Đang Nhận Tin",
                 Time = DateTime.UtcNow.ToString("HH:mm dd/MM/yyyy")
             };
-
-            lock (_subLock)
-            {
-                store.Insert(0, dto);
-                SaveStoreNoLock(store);
-            }
 
             try
             {
@@ -382,10 +489,22 @@ namespace Nhaxuong.SERVICE.Services
                 };
                 await _context.Subscribers.AddAsync(entity);
                 await _context.SaveChangesAsync();
+                dto.DbPersisted = true;
+                DbPersistenceHelper.MarkConnected();
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[SubscriberService] DB sync warning: {ex.Message}");
+                DbPersistenceHelper.MarkDisconnected(ex);
+                dto.DbPersisted = false;
+                dto.PersistenceWarning = $"Database offline: {DbPersistenceHelper.LastDatabaseError}";
+            }
+
+            var store = GetStore();
+            lock (_subLock)
+            {
+                store.RemoveAll(s => s.Id == dto.Id);
+                store.Insert(0, dto);
+                SaveStoreNoLock(store);
             }
 
             return dto;
@@ -409,6 +528,7 @@ namespace Nhaxuong.SERVICE.Services
         private static List<NoticeDto>? _noticeStore;
         private static string _activeTicker = "Tổng kho khung xưởng & sắt thép tại Dĩ An - Bình Dương & Lâm Đồng. Xem mô hình 3D kết cấu 360° trực tuyến!";
         private static readonly string DataFilePath;
+        private const string TickerSettingKey = "ActiveTicker";
 
         static NoticeService()
         {
@@ -472,18 +592,53 @@ namespace Nhaxuong.SERVICE.Services
 
         public async Task<List<NoticeDto>> GetAllAsync()
         {
-            var store = GetStore();
-            await Task.Yield();
-            return new List<NoticeDto>(store);
+            try
+            {
+                var dbNotices = await _context.Notices.AsNoTracking().OrderByDescending(n => n.Id).ToListAsync();
+                if (dbNotices.Count == 0)
+                {
+                    await DbPersistenceHelper.SyncSequenceAsync(_context, "Notices");
+                    var defaults = new List<NoticeItem>
+                    {
+                        new() { Title = "Hạ thủy lô thép I300 và I500 tại ICD Tân Cảng Dĩ An", Content = "Tổng kho vừa nhập về 150 tấn thép hình đúc chuẩn Posco sẵn sàng cấp dự án.", Badge = "Mới Về", Active = true, CreatedAt = DateTime.UtcNow.ToString("yyyy-MM-dd") },
+                        new() { Title = "Cập nhật bản vẽ 3D tương tác xưởng Zamil 24x84m", Content = "Khách hàng có thể quét mã hoặc xem mô hình kết cấu 3D trực tiếp trên di động.", Badge = "Công Nghệ", Active = true, CreatedAt = DateTime.UtcNow.ToString("yyyy-MM-dd") }
+                    };
+                    await _context.Notices.AddRangeAsync(defaults);
+                    await _context.SaveChangesAsync();
+                    dbNotices = await _context.Notices.AsNoTracking().OrderByDescending(n => n.Id).ToListAsync();
+                }
+
+                DbPersistenceHelper.MarkConnected();
+                var dtos = dbNotices.Select(n => new NoticeDto
+                {
+                    Id = n.Id,
+                    Title = n.Title,
+                    Content = n.Content,
+                    Badge = n.Badge,
+                    Active = n.Active,
+                    CreatedAt = n.CreatedAt,
+                    DbPersisted = true
+                }).ToList();
+                lock (_noticeLock)
+                {
+                    _noticeStore = dtos;
+                    SaveStoreNoLock(dtos);
+                }
+                return dtos;
+            }
+            catch (Exception ex)
+            {
+                DbPersistenceHelper.MarkDisconnected(ex);
+                var store = GetStore();
+                return new List<NoticeDto>(store);
+            }
         }
 
         public async Task<NoticeDto> CreateAsync(CreateNoticeRequest request)
         {
-            var store = GetStore();
-            var nextId = (store.Count > 0 ? store.Max(n => n.Id) : 10) + 1;
             var dto = new NoticeDto
             {
-                Id = nextId,
+                Id = 0,
                 Title = request.Title,
                 Content = request.Content,
                 Badge = string.IsNullOrWhiteSpace(request.Badge) ? "Thông Báo" : request.Badge,
@@ -491,65 +646,82 @@ namespace Nhaxuong.SERVICE.Services
                 CreatedAt = DateTime.UtcNow.ToString("HH:mm dd/MM/yyyy")
             };
 
-            lock (_noticeLock)
-            {
-                store.Insert(0, dto);
-                SaveStoreNoLock(store);
-            }
-
             try
             {
-                var entity = new NoticeItem
+                NoticeItem BuildEntity() => new NoticeItem
                 {
                     Title = dto.Title,
                     Content = dto.Content,
                     Badge = dto.Badge,
                     Active = dto.Active,
-                    CreatedAt = DateTime.UtcNow.ToString("yyyy-MM-dd")
+                    CreatedAt = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm")
                 };
-                await _context.Notices.AddAsync(entity);
-                await _context.SaveChangesAsync();
-                if (entity.Id > 0 && entity.Id != dto.Id)
+
+                var entity = BuildEntity();
+                try
                 {
-                    dto.Id = entity.Id;
-                    lock (_noticeLock) { SaveStoreNoLock(store); }
+                    await _context.Notices.AddAsync(entity);
+                    await _context.SaveChangesAsync();
                 }
+                catch (Exception insEx) when (DbPersistenceHelper.IsUniqueIdViolation(insEx))
+                {
+                    _context.Entry(entity).State = EntityState.Detached;
+                    await DbPersistenceHelper.SyncSequenceAsync(_context, "Notices");
+                    entity = BuildEntity();
+                    await _context.Notices.AddAsync(entity);
+                    await _context.SaveChangesAsync();
+                }
+
+                dto.Id = entity.Id;
+                dto.DbPersisted = true;
+                DbPersistenceHelper.MarkConnected();
+
+                var store = GetStore();
+                lock (_noticeLock)
+                {
+                    store.RemoveAll(n => n.Id == dto.Id);
+                    store.Insert(0, dto);
+                    SaveStoreNoLock(store);
+                }
+                return dto;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[NoticeService] DB sync warning: {ex.Message}");
+                DbPersistenceHelper.MarkDisconnected(ex);
+                var store = GetStore();
+                lock (_noticeLock)
+                {
+                    dto.Id = (store.Count > 0 ? store.Max(n => n.Id) : 10) + 1;
+                    dto.DbPersisted = false;
+                    dto.PersistenceWarning = $"Database offline: {DbPersistenceHelper.LastDatabaseError}";
+                    store.Insert(0, dto);
+                    SaveStoreNoLock(store);
+                }
+                return dto;
             }
-
-            return dto;
         }
 
         public async Task<bool> DeleteAsync(int id)
         {
             var store = GetStore();
-            var item = store.FirstOrDefault(n => n.Id == id);
-            if (item == null) return false;
-
-            lock (_noticeLock)
-            {
-                store.Remove(item);
-                SaveStoreNoLock(store);
-            }
-
             try
             {
                 var entity = await _context.Notices.FirstOrDefaultAsync(n => n.Id == id);
-                if (entity != null)
-                {
-                    _context.Notices.Remove(entity);
-                    await _context.SaveChangesAsync();
-                }
+                DbPersistenceHelper.MarkConnected();
+                if (entity == null) return false;
+                _context.Notices.Remove(entity);
+                await _context.SaveChangesAsync();
+                lock (_noticeLock) { store.RemoveAll(n => n.Id == id); SaveStoreNoLock(store); }
+                return true;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[NoticeService] DB sync warning: {ex.Message}");
+                DbPersistenceHelper.MarkDisconnected(ex);
+                var item = store.FirstOrDefault(n => n.Id == id);
+                if (item == null) return false;
+                lock (_noticeLock) { store.Remove(item); SaveStoreNoLock(store); }
+                return true;
             }
-
-            return true;
         }
 
         public async Task<bool> DeleteAsync(string id)
@@ -563,7 +735,19 @@ namespace Nhaxuong.SERVICE.Services
 
         public async Task<string> GetActiveTickerAsync()
         {
-            await Task.Yield();
+            try
+            {
+                var setting = await _context.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == TickerSettingKey);
+                DbPersistenceHelper.MarkConnected();
+                if (setting != null && !string.IsNullOrWhiteSpace(setting.Value))
+                {
+                    _activeTicker = setting.Value;
+                }
+            }
+            catch (Exception ex)
+            {
+                DbPersistenceHelper.MarkDisconnected(ex);
+            }
             return _activeTicker;
         }
 
@@ -572,8 +756,31 @@ namespace Nhaxuong.SERVICE.Services
             if (!string.IsNullOrWhiteSpace(text))
             {
                 _activeTicker = text.Trim();
+                try
+                {
+                    var setting = await _context.AppSettings.FirstOrDefaultAsync(s => s.Key == TickerSettingKey);
+                    if (setting == null)
+                    {
+                        await _context.AppSettings.AddAsync(new AppSetting
+                        {
+                            Key = TickerSettingKey,
+                            Value = _activeTicker,
+                            UpdatedAt = DateTime.UtcNow
+                        });
+                    }
+                    else
+                    {
+                        setting.Value = _activeTicker;
+                        setting.UpdatedAt = DateTime.UtcNow;
+                    }
+                    await _context.SaveChangesAsync();
+                    DbPersistenceHelper.MarkConnected();
+                }
+                catch (Exception ex)
+                {
+                    DbPersistenceHelper.MarkDisconnected(ex);
+                }
             }
-            await Task.Yield();
             return _activeTicker;
         }
     }

@@ -129,7 +129,7 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
-// 7. Apply Database Migrations & Ensure Schema Columns on Startup
+// 7. Apply Database Migrations, Ensure Schema & Sync Sequences on Startup
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
@@ -139,32 +139,20 @@ using (var scope = app.Services.CreateScope())
         try
         {
             db.Database.Migrate();
-            Console.WriteLine("--> [Database] Supabase PostgreSQL migrations verified.");
+            Console.WriteLine("--> [Database] PostgreSQL migrations verified.");
         }
         catch (Exception mEx)
         {
             Console.WriteLine($"--> [Database Migration Notice] {mEx.Message}");
         }
 
-        // Dynamically ensure new structural & marketplace columns exist
-        db.Database.ExecuteSqlRaw(@"
-            ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""StockStatus"" VARCHAR(50) DEFAULT 'IN_STOCK';
-            ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""StorageLocation"" VARCHAR(50) DEFAULT 'AT_YARD';
-            ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""City"" VARCHAR(100);
-            ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""District"" VARCHAR(100);
-            ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""Length"" DOUBLE PRECISION;
-            ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""Width"" DOUBLE PRECISION;
-            ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""StructureType"" VARCHAR(100);
-            ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""HasCrane"" BOOLEAN DEFAULT FALSE;
-            ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""CraneCapacity"" VARCHAR(100);
-            ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""Drawing2DUrl"" TEXT;
-            ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""GalleryJson"" TEXT;
-        ");
-        Console.WriteLine("--> [Database] Extended columns verified and applied.");
+        await DbPersistenceHelper.EnsureSchemaAndSeedAsync(db);
+        Console.WriteLine("--> [Database] Connected! Schema, categories (1..8), UploadedAssets & sequences verified.");
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"--> [Database Warning] Startup check: {ex.Message}");
+        DbPersistenceHelper.MarkDisconnected(ex);
+        Console.WriteLine($"--> [Database ERROR] Cannot connect to PostgreSQL: {DbPersistenceHelper.LastDatabaseError}");
     }
 }
 
@@ -207,6 +195,42 @@ app.MapGet("/", () => Results.Ok(new
     timestamp = DateTime.UtcNow
 }));
 
-app.MapGet("/healthz", () => Results.Ok(new { status = "Healthy", uptime = DateTime.UtcNow }));
+app.MapGet("/healthz", async (AppDbContext db) =>
+{
+    bool connected = false;
+    string? error = null;
+    int propertyCount = 0;
+    int noticeCount = 0;
+    try
+    {
+        connected = await db.Database.CanConnectAsync();
+        if (connected)
+        {
+            propertyCount = await db.Properties.CountAsync();
+            noticeCount = await db.Notices.CountAsync();
+            DbPersistenceHelper.MarkConnected();
+        }
+        else
+        {
+            error = DbPersistenceHelper.LastDatabaseError ?? "Database returned CanConnect = false";
+        }
+    }
+    catch (Exception ex)
+    {
+        DbPersistenceHelper.MarkDisconnected(ex);
+        connected = false;
+        error = DbPersistenceHelper.LastDatabaseError;
+    }
+
+    return Results.Ok(new
+    {
+        status = "Healthy",
+        database = connected ? "Connected" : "Disconnected",
+        databaseError = error,
+        propertyCount,
+        noticeCount,
+        uptime = DateTime.UtcNow
+    });
+});
 
 app.Run();

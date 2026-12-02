@@ -101,90 +101,180 @@ namespace Nhaxuong.SERVICE.Services
             }
         }
 
+        private async Task<int?> ResolveValidCategoryIdAsync(string type, int? requestedCategoryId)
+        {
+            if (requestedCategoryId.HasValue && requestedCategoryId.Value > 0)
+            {
+                var byId = await _context.Categories.AsNoTracking().FirstOrDefaultAsync(c => c.Id == requestedCategoryId.Value);
+                if (byId != null && byId.Code.Equals(type, StringComparison.OrdinalIgnoreCase))
+                {
+                    return byId.Id;
+                }
+            }
+
+            var normType = (type ?? "BAN_KHUNG_XUONG").Trim().ToUpper();
+            var cat = await _context.Categories.AsNoTracking().FirstOrDefaultAsync(c => c.Code.ToUpper() == normType);
+            if (cat != null)
+            {
+                return cat.Id;
+            }
+
+            var defaultDef = DbPersistenceHelper.GetDefaultCategoryEntities()
+                .FirstOrDefault(c => c.Code.Equals(normType, StringComparison.OrdinalIgnoreCase));
+            if (defaultDef != null)
+            {
+                defaultDef.CreatedAt = DateTime.UtcNow;
+                await DbPersistenceHelper.SyncSequenceAsync(_context, "Categories");
+                await _context.Categories.AddAsync(defaultDef);
+                await _context.SaveChangesAsync();
+                return defaultDef.Id;
+            }
+
+            if (requestedCategoryId.HasValue && requestedCategoryId.Value > 0)
+            {
+                var fallbackExists = await _context.Categories.AsNoTracking().AnyAsync(c => c.Id == requestedCategoryId.Value);
+                if (fallbackExists) return requestedCategoryId.Value;
+            }
+
+            return null;
+        }
+
+        private static PropertyDto MapEntityToDto(PropertyItem item, bool dbPersisted = true)
+        {
+            var gallery = new List<string>();
+            if (!string.IsNullOrEmpty(item.GalleryJson))
+            {
+                try { gallery = JsonSerializer.Deserialize<List<string>>(item.GalleryJson) ?? new(); } catch { }
+            }
+            if (gallery.Count == 0 && !string.IsNullOrEmpty(item.Image))
+            {
+                gallery.Add(item.Image);
+            }
+
+            return new PropertyDto
+            {
+                Id = item.Id,
+                Title = item.Title,
+                Type = item.Type,
+                TypeDisplay = string.IsNullOrWhiteSpace(item.TypeDisplay) ? (item.Category?.Name ?? ResolveTypeDisplay(item.Type, null)) : item.TypeDisplay,
+                Status = item.Status,
+                StockStatus = item.StockStatus ?? "IN_STOCK",
+                StorageLocation = item.StorageLocation ?? "AT_YARD",
+                CategoryId = item.CategoryId,
+                CategoryName = item.Category?.Name ?? item.TypeDisplay,
+                Province = item.Province,
+                City = item.City ?? item.Province,
+                District = item.District,
+                Kcn = item.Kcn,
+                Price = item.Price,
+                PriceDisplay = item.PriceDisplay,
+                UnitPrice = item.UnitPrice,
+                Area = item.Area,
+                Length = item.Length,
+                Width = item.Width,
+                StructureType = item.StructureType ?? "Zamil",
+                HasCrane = item.HasCrane,
+                CraneCapacity = item.CraneCapacity,
+                BrokerPhone = item.BrokerPhone ?? "0965 985 468",
+                Image = item.Image,
+                Images = gallery,
+                Gallery = gallery,
+                VideoUrl = item.VideoUrl,
+                AudioUrl = item.AudioUrl,
+                Model3DUrl = item.Model3DUrl,
+                Drawing2DUrl = item.Drawing2DUrl,
+                Desc = item.Desc,
+                EmailNotified = item.EmailNotified,
+                Created = item.CreatedAt.ToString("HH:mm dd/MM/yyyy"),
+                DbPersisted = dbPersisted
+            };
+        }
+
+        private async Task<List<PropertyDto>> LoadFromDatabaseOrFallbackAsync()
+        {
+            try
+            {
+                var dbItems = await _context.Properties
+                    .Include(p => p.Category)
+                    .AsNoTracking()
+                    .OrderByDescending(p => p.Id)
+                    .ToListAsync();
+
+                if (dbItems.Count == 0)
+                {
+                    await DbPersistenceHelper.SyncSequenceAsync(_context, "Categories");
+                    await DbPersistenceHelper.SyncSequenceAsync(_context, "Properties");
+                    var initials = GetInitialProperties();
+                    foreach (var seed in initials)
+                    {
+                        var catId = await ResolveValidCategoryIdAsync(seed.Type, seed.CategoryId);
+                        var entity = new PropertyItem
+                        {
+                            Title = seed.Title,
+                            Type = seed.Type,
+                            TypeDisplay = seed.TypeDisplay,
+                            Status = seed.Status,
+                            StockStatus = seed.StockStatus,
+                            StorageLocation = seed.StorageLocation,
+                            CategoryId = catId,
+                            Province = seed.Province,
+                            City = seed.City,
+                            District = seed.District,
+                            Kcn = seed.Kcn,
+                            Price = seed.Price,
+                            PriceDisplay = seed.PriceDisplay,
+                            UnitPrice = seed.UnitPrice,
+                            Area = seed.Area,
+                            Length = seed.Length,
+                            Width = seed.Width,
+                            StructureType = seed.StructureType,
+                            HasCrane = seed.HasCrane,
+                            CraneCapacity = seed.CraneCapacity,
+                            BrokerPhone = seed.BrokerPhone,
+                            Image = seed.Image,
+                            GalleryJson = seed.Images.Count > 0 ? JsonSerializer.Serialize(seed.Images) : null,
+                            VideoUrl = seed.VideoUrl,
+                            AudioUrl = seed.AudioUrl,
+                            Model3DUrl = seed.Model3DUrl,
+                            Drawing2DUrl = seed.Drawing2DUrl,
+                            Desc = seed.Desc,
+                            EmailNotified = seed.EmailNotified,
+                            CreatedAt = DateTime.UtcNow
+                        };
+                        await _context.Properties.AddAsync(entity);
+                    }
+                    await _context.SaveChangesAsync();
+
+                    dbItems = await _context.Properties
+                        .Include(p => p.Category)
+                        .AsNoTracking()
+                        .OrderByDescending(p => p.Id)
+                        .ToListAsync();
+                }
+
+                DbPersistenceHelper.MarkConnected();
+                var dtos = dbItems.Select(item => MapEntityToDto(item, true)).ToList();
+                lock (_fileLock)
+                {
+                    _memoryStore = dtos;
+                    SaveStoreNoLock(_memoryStore);
+                }
+                return dtos;
+            }
+            catch (Exception ex)
+            {
+                DbPersistenceHelper.MarkDisconnected(ex);
+                Console.WriteLine($"[PropertyService] DB offline fallback: {ex.Message}");
+                return GetStore();
+            }
+        }
+
         public async Task<PagedResult<PropertyDto>> GetPropertiesAsync(PropertyFilterQuery query)
         {
             var page = query.Page <= 0 ? 1 : query.Page;
             var pageSize = query.PageSize <= 0 ? 12 : query.PageSize;
 
-            // Synchronize from PostgreSQL Supabase (ensures persistence across Render restarts)
-            try
-            {
-                var dbCount = await _context.Properties.CountAsync();
-                if (dbCount > 0)
-                {
-                    var dbItems = await _context.Properties.AsNoTracking().OrderByDescending(p => p.Id).ToListAsync();
-                    var currentStore = GetStore();
-                    bool needsSave = false;
-
-                    foreach (var item in dbItems)
-                    {
-                        var inStore = currentStore.FirstOrDefault(p => p.Id == item.Id);
-                        var gallery = new List<string>();
-                        if (!string.IsNullOrEmpty(item.GalleryJson))
-                        {
-                            try { gallery = JsonSerializer.Deserialize<List<string>>(item.GalleryJson) ?? new(); } catch { }
-                        }
-                        if (gallery.Count == 0 && !string.IsNullOrEmpty(item.Image))
-                        {
-                            gallery.Add(item.Image);
-                        }
-
-                        if (inStore == null)
-                        {
-                            var newDto = new PropertyDto
-                            {
-                                Id = item.Id,
-                                Title = item.Title,
-                                Type = item.Type,
-                                TypeDisplay = item.TypeDisplay,
-                                Status = item.Status,
-                                StockStatus = item.StockStatus ?? "IN_STOCK",
-                                StorageLocation = item.StorageLocation ?? "AT_YARD",
-                                CategoryId = item.CategoryId,
-                                CategoryName = item.TypeDisplay,
-                                Province = item.Province,
-                                City = item.City ?? item.Province,
-                                District = item.District,
-                                Kcn = item.Kcn,
-                                Price = item.Price,
-                                PriceDisplay = item.PriceDisplay,
-                                UnitPrice = item.UnitPrice,
-                                Area = item.Area,
-                                Length = item.Length,
-                                Width = item.Width,
-                                StructureType = item.StructureType ?? "Zamil",
-                                HasCrane = item.HasCrane,
-                                CraneCapacity = item.CraneCapacity,
-                                BrokerPhone = item.BrokerPhone ?? "0965 985 468",
-                                Image = item.Image,
-                                Images = gallery,
-                                Gallery = gallery,
-                                VideoUrl = item.VideoUrl,
-                                AudioUrl = item.AudioUrl,
-                                Model3DUrl = item.Model3DUrl,
-                                Drawing2DUrl = item.Drawing2DUrl,
-                                Desc = item.Desc,
-                                EmailNotified = item.EmailNotified,
-                                Created = item.CreatedAt.ToString("HH:mm dd/MM/yyyy")
-                            };
-                            currentStore.Insert(0, newDto);
-                            needsSave = true;
-                        }
-                    }
-
-                    if (needsSave)
-                    {
-                        SaveStore(currentStore);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                // Silently fallback to memory store if database is momentarily slow or offline
-                Console.WriteLine($"[PropertyService] DB sync notice: {ex.Message}");
-            }
-
-            var store = GetStore();
+            var store = await LoadFromDatabaseOrFallbackAsync();
             IEnumerable<PropertyDto> filtered = new List<PropertyDto>(store);
 
             // Filter Type / Category
@@ -313,7 +403,6 @@ namespace Nhaxuong.SERVICE.Services
             var totalItems = filtered.Count();
             var items = filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
 
-            await Task.Yield();
             return new PagedResult<PropertyDto>
             {
                 Items = items,
@@ -325,10 +414,22 @@ namespace Nhaxuong.SERVICE.Services
 
         public async Task<PropertyDto?> GetByIdAsync(int id)
         {
+            try
+            {
+                var entity = await _context.Properties
+                    .Include(p => p.Category)
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(p => p.Id == id);
+                DbPersistenceHelper.MarkConnected();
+                if (entity != null) return MapEntityToDto(entity, true);
+            }
+            catch (Exception ex)
+            {
+                DbPersistenceHelper.MarkDisconnected(ex);
+            }
+
             var store = GetStore();
-            var item = store.FirstOrDefault(p => p.Id == id);
-            await Task.Yield();
-            return item;
+            return store.FirstOrDefault(p => p.Id == id);
         }
 
         public async Task<PropertyDto?> GetByIdAsync(string id)
@@ -338,23 +439,16 @@ namespace Nhaxuong.SERVICE.Services
                 return await GetByIdAsync(intId);
             }
 
-            // Support string id matching like "prop-kx-1"
             var store = GetStore();
-            var item = store.FirstOrDefault(p => p.Id.ToString() == id);
-            await Task.Yield();
-            return item;
+            return store.FirstOrDefault(p => p.Id.ToString() == id);
         }
 
         public async Task<PropertyDto> CreateAsync(CreatePropertyRequest request)
         {
-            var store = GetStore();
-            var nextId = (store.Count > 0 ? store.Max(p => p.Id) : 100) + 1;
-
-            var type = string.IsNullOrWhiteSpace(request.Type) ? "BAN_KHUNG_XUONG" : request.Type.ToUpper();
+            var type = string.IsNullOrWhiteSpace(request.Type) ? "BAN_KHUNG_XUONG" : request.Type.Trim().ToUpper();
             var typeDisplay = ResolveTypeDisplay(type, request.TypeDisplay);
             var priceDisplay = FormatPrice(request.Price, type);
 
-            // Images normalization
             var imageList = new List<string>();
             if (request.Images != null && request.Images.Count > 0)
             {
@@ -374,9 +468,15 @@ namespace Nhaxuong.SERVICE.Services
                 imageList.Add(primaryImage);
             }
 
+            string? galleryJson = null;
+            if (imageList.Count > 0)
+            {
+                try { galleryJson = JsonSerializer.Serialize(imageList); } catch { }
+            }
+
             var dto = new PropertyDto
             {
-                Id = nextId,
+                Id = 0,
                 Title = request.Title,
                 Type = type,
                 TypeDisplay = typeDisplay,
@@ -411,23 +511,10 @@ namespace Nhaxuong.SERVICE.Services
                 Created = DateTime.UtcNow.ToString("HH:mm dd/MM/yyyy")
             };
 
-            // Save to persistent file store
-            lock (_fileLock)
-            {
-                store.Insert(0, dto);
-                SaveStoreNoLock(store);
-            }
-
-            // Sync with PostgreSQL database if available (non-blocking fallback)
             try
             {
-                string? galleryJson = null;
-                if (imageList.Count > 0)
-                {
-                    try { galleryJson = JsonSerializer.Serialize(imageList); } catch { }
-                }
-
-                var entity = new PropertyItem
+                var validCategoryId = await ResolveValidCategoryIdAsync(type, request.CategoryId);
+                PropertyItem BuildEntity() => new PropertyItem
                 {
                     Title = dto.Title,
                     Type = dto.Type,
@@ -435,7 +522,7 @@ namespace Nhaxuong.SERVICE.Services
                     Status = dto.Status,
                     StockStatus = dto.StockStatus,
                     StorageLocation = dto.StorageLocation,
-                    CategoryId = dto.CategoryId,
+                    CategoryId = validCategoryId,
                     Province = dto.Province,
                     City = dto.City,
                     District = dto.District,
@@ -461,113 +548,160 @@ namespace Nhaxuong.SERVICE.Services
                     CreatedAt = DateTime.UtcNow
                 };
 
-                await _context.Properties.AddAsync(entity);
-                await _context.SaveChangesAsync();
-                
-                // If DB generates an identity ID, update DTO
-                if (entity.Id > 0 && entity.Id != dto.Id)
+                var entity = BuildEntity();
+                try
                 {
-                    dto.Id = entity.Id;
-                    SaveStore(store);
+                    await _context.Properties.AddAsync(entity);
+                    await _context.SaveChangesAsync();
                 }
+                catch (Exception insertEx) when (DbPersistenceHelper.IsUniqueIdViolation(insertEx))
+                {
+                    _context.Entry(entity).State = EntityState.Detached;
+                    await DbPersistenceHelper.SyncSequenceAsync(_context, "Properties");
+                    entity = BuildEntity();
+                    await _context.Properties.AddAsync(entity);
+                    await _context.SaveChangesAsync();
+                }
+
+                dto.Id = entity.Id;
+                dto.CategoryId = validCategoryId;
+                dto.DbPersisted = true;
+                dto.PersistenceWarning = null;
+                DbPersistenceHelper.MarkConnected();
+
+                var store = GetStore();
+                lock (_fileLock)
+                {
+                    store.RemoveAll(p => p.Id == dto.Id);
+                    store.Insert(0, dto);
+                    SaveStoreNoLock(store);
+                }
+
+                return dto;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[PropertyService] Notice: Supabase PostgreSQL sync bypassed (offline/paused): {ex.Message}. Property saved to persistent JSON store with ID={dto.Id}.");
-            }
+                DbPersistenceHelper.MarkDisconnected(ex);
+                Console.WriteLine($"[PropertyService] WARNING: Failed to save Property to PostgreSQL: {ex.Message}");
 
-            return dto;
+                var store = GetStore();
+                lock (_fileLock)
+                {
+                    var nextId = (store.Count > 0 ? store.Max(p => p.Id) : 100) + 1;
+                    dto.Id = nextId;
+                    dto.DbPersisted = false;
+                    dto.PersistenceWarning = $"Database PostgreSQL hiện không kết nối được ({DbPersistenceHelper.LastDatabaseError}). Bài đăng chỉ đang lưu tạm trong RAM server!";
+                    store.Insert(0, dto);
+                    SaveStoreNoLock(store);
+                }
+                return dto;
+            }
         }
 
         public async Task<PropertyDto> UpdateAsync(int id, UpdatePropertyRequest request)
         {
             var store = GetStore();
-            var existing = store.FirstOrDefault(p => p.Id == id);
-            if (existing == null)
-            {
-                throw new KeyNotFoundException($"Không tìm thấy sản phẩm với mã: {id}");
-            }
-
-            existing.Title = request.Title;
-            existing.Type = request.Type?.ToUpper() ?? existing.Type;
-            existing.TypeDisplay = ResolveTypeDisplay(existing.Type, request.TypeDisplay);
-            if (!string.IsNullOrWhiteSpace(request.Status)) existing.Status = request.Status.Trim();
-            if (!string.IsNullOrWhiteSpace(request.StockStatus)) existing.StockStatus = request.StockStatus.Trim().ToUpper();
-            if (!string.IsNullOrWhiteSpace(request.StorageLocation)) existing.StorageLocation = request.StorageLocation.Trim().ToUpper();
-            if (request.CategoryId.HasValue) existing.CategoryId = request.CategoryId.Value;
-            existing.Province = request.Province ?? existing.Province;
-            existing.City = request.City ?? existing.City;
-            existing.District = request.District ?? existing.District;
-            existing.Kcn = request.Kcn ?? existing.Kcn;
-            existing.Price = request.Price;
-            existing.PriceDisplay = FormatPrice(request.Price, existing.Type);
-            existing.UnitPrice = request.UnitPrice ?? existing.UnitPrice;
-            existing.Area = request.Area ?? existing.Area;
-            existing.Length = request.Length ?? existing.Length;
-            existing.Width = request.Width ?? existing.Width;
-            existing.StructureType = request.StructureType ?? existing.StructureType;
-            if (request.HasCrane.HasValue) existing.HasCrane = request.HasCrane.Value;
-            existing.CraneCapacity = request.CraneCapacity ?? existing.CraneCapacity;
-            existing.BrokerPhone = request.BrokerPhone ?? existing.BrokerPhone;
-            if (!string.IsNullOrWhiteSpace(request.Image)) existing.Image = request.Image;
-            if (request.Images != null && request.Images.Count > 0)
-            {
-                existing.Images = request.Images;
-                existing.Gallery = request.Images;
-            }
-            existing.VideoUrl = request.VideoUrl ?? existing.VideoUrl;
-            existing.AudioUrl = request.AudioUrl ?? existing.AudioUrl;
-            existing.Model3DUrl = request.Model3DUrl ?? existing.Model3DUrl;
-            existing.Drawing2DUrl = request.Drawing2DUrl ?? existing.Drawing2DUrl;
-            existing.Desc = request.Desc ?? existing.Desc;
-
-            SaveStore(store);
-
-            // Sync with DB
             try
             {
                 var dbEntity = await _context.Properties.FirstOrDefaultAsync(p => p.Id == id);
-                if (dbEntity != null)
+                DbPersistenceHelper.MarkConnected();
+                if (dbEntity == null)
                 {
-                    dbEntity.Title = existing.Title;
-                    dbEntity.Type = existing.Type;
-                    dbEntity.TypeDisplay = existing.TypeDisplay;
-                    dbEntity.Status = existing.Status;
-                    dbEntity.Price = existing.Price;
-                    dbEntity.PriceDisplay = existing.PriceDisplay;
-                    dbEntity.UnitPrice = existing.UnitPrice;
-                    dbEntity.Area = existing.Area;
-                    dbEntity.Length = existing.Length;
-                    dbEntity.Width = existing.Width;
-                    dbEntity.StructureType = existing.StructureType;
-                    dbEntity.HasCrane = existing.HasCrane;
-                    dbEntity.CraneCapacity = existing.CraneCapacity;
-                    dbEntity.StockStatus = existing.StockStatus;
-                    dbEntity.StorageLocation = existing.StorageLocation;
-                    dbEntity.Province = existing.Province;
-                    dbEntity.City = existing.City;
-                    dbEntity.District = existing.District;
-                    dbEntity.Kcn = existing.Kcn;
-                    dbEntity.BrokerPhone = existing.BrokerPhone;
-                    dbEntity.Image = existing.Image;
-                    dbEntity.VideoUrl = existing.VideoUrl;
-                    dbEntity.AudioUrl = existing.AudioUrl;
-                    dbEntity.Model3DUrl = existing.Model3DUrl;
-                    dbEntity.Drawing2DUrl = existing.Drawing2DUrl;
-                    if (existing.Images != null && existing.Images.Count > 0)
-                    {
-                        try { dbEntity.GalleryJson = JsonSerializer.Serialize(existing.Images); } catch { }
-                    }
-                    dbEntity.Desc = existing.Desc;
-                    await _context.SaveChangesAsync();
+                    throw new KeyNotFoundException($"Không tìm thấy sản phẩm với mã: {id}");
                 }
+
+                var newType = request.Type?.Trim().ToUpper() ?? dbEntity.Type;
+                dbEntity.Title = request.Title;
+                dbEntity.Type = newType;
+                dbEntity.TypeDisplay = ResolveTypeDisplay(newType, request.TypeDisplay);
+                if (!string.IsNullOrWhiteSpace(request.Status)) dbEntity.Status = request.Status.Trim();
+                if (!string.IsNullOrWhiteSpace(request.StockStatus)) dbEntity.StockStatus = request.StockStatus.Trim().ToUpper();
+                if (!string.IsNullOrWhiteSpace(request.StorageLocation)) dbEntity.StorageLocation = request.StorageLocation.Trim().ToUpper();
+                dbEntity.CategoryId = await ResolveValidCategoryIdAsync(newType, request.CategoryId ?? dbEntity.CategoryId);
+                dbEntity.Province = request.Province ?? dbEntity.Province;
+                dbEntity.City = request.City ?? dbEntity.City;
+                dbEntity.District = request.District ?? dbEntity.District;
+                dbEntity.Kcn = request.Kcn ?? dbEntity.Kcn;
+                dbEntity.Price = request.Price;
+                dbEntity.PriceDisplay = FormatPrice(request.Price, newType);
+                dbEntity.UnitPrice = request.UnitPrice ?? dbEntity.UnitPrice;
+                dbEntity.Area = request.Area ?? dbEntity.Area;
+                dbEntity.Length = request.Length ?? dbEntity.Length;
+                dbEntity.Width = request.Width ?? dbEntity.Width;
+                dbEntity.StructureType = request.StructureType ?? dbEntity.StructureType;
+                if (request.HasCrane.HasValue) dbEntity.HasCrane = request.HasCrane.Value;
+                dbEntity.CraneCapacity = request.CraneCapacity ?? dbEntity.CraneCapacity;
+                dbEntity.BrokerPhone = request.BrokerPhone ?? dbEntity.BrokerPhone;
+                if (!string.IsNullOrWhiteSpace(request.Image)) dbEntity.Image = request.Image;
+                if (request.Images != null && request.Images.Count > 0)
+                {
+                    try { dbEntity.GalleryJson = JsonSerializer.Serialize(request.Images); } catch { }
+                }
+                dbEntity.VideoUrl = request.VideoUrl ?? dbEntity.VideoUrl;
+                dbEntity.AudioUrl = request.AudioUrl ?? dbEntity.AudioUrl;
+                dbEntity.Model3DUrl = request.Model3DUrl ?? dbEntity.Model3DUrl;
+                dbEntity.Drawing2DUrl = request.Drawing2DUrl ?? dbEntity.Drawing2DUrl;
+                dbEntity.Desc = request.Desc ?? dbEntity.Desc;
+
+                await _context.SaveChangesAsync();
+
+                var updatedDto = MapEntityToDto(dbEntity, true);
+                lock (_fileLock)
+                {
+                    var idx = store.FindIndex(p => p.Id == id);
+                    if (idx >= 0) store[idx] = updatedDto;
+                    else store.Insert(0, updatedDto);
+                    SaveStoreNoLock(store);
+                }
+                return updatedDto;
+            }
+            catch (KeyNotFoundException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[PropertyService] DB sync update warning: {ex.Message}");
-            }
+                DbPersistenceHelper.MarkDisconnected(ex);
+                var existing = store.FirstOrDefault(p => p.Id == id)
+                    ?? throw new KeyNotFoundException($"Không tìm thấy sản phẩm với mã: {id}");
 
-            return existing;
+                existing.Title = request.Title;
+                existing.Type = request.Type?.ToUpper() ?? existing.Type;
+                existing.TypeDisplay = ResolveTypeDisplay(existing.Type, request.TypeDisplay);
+                if (!string.IsNullOrWhiteSpace(request.Status)) existing.Status = request.Status.Trim();
+                if (!string.IsNullOrWhiteSpace(request.StockStatus)) existing.StockStatus = request.StockStatus.Trim().ToUpper();
+                if (!string.IsNullOrWhiteSpace(request.StorageLocation)) existing.StorageLocation = request.StorageLocation.Trim().ToUpper();
+                if (request.CategoryId.HasValue) existing.CategoryId = request.CategoryId.Value;
+                existing.Province = request.Province ?? existing.Province;
+                existing.City = request.City ?? existing.City;
+                existing.District = request.District ?? existing.District;
+                existing.Kcn = request.Kcn ?? existing.Kcn;
+                existing.Price = request.Price;
+                existing.PriceDisplay = FormatPrice(request.Price, existing.Type);
+                existing.UnitPrice = request.UnitPrice ?? existing.UnitPrice;
+                existing.Area = request.Area ?? existing.Area;
+                existing.Length = request.Length ?? existing.Length;
+                existing.Width = request.Width ?? existing.Width;
+                existing.StructureType = request.StructureType ?? existing.StructureType;
+                if (request.HasCrane.HasValue) existing.HasCrane = request.HasCrane.Value;
+                existing.CraneCapacity = request.CraneCapacity ?? existing.CraneCapacity;
+                existing.BrokerPhone = request.BrokerPhone ?? existing.BrokerPhone;
+                if (!string.IsNullOrWhiteSpace(request.Image)) existing.Image = request.Image;
+                if (request.Images != null && request.Images.Count > 0)
+                {
+                    existing.Images = request.Images;
+                    existing.Gallery = request.Images;
+                }
+                existing.VideoUrl = request.VideoUrl ?? existing.VideoUrl;
+                existing.AudioUrl = request.AudioUrl ?? existing.AudioUrl;
+                existing.Model3DUrl = request.Model3DUrl ?? existing.Model3DUrl;
+                existing.Drawing2DUrl = request.Drawing2DUrl ?? existing.Drawing2DUrl;
+                existing.Desc = request.Desc ?? existing.Desc;
+                existing.DbPersisted = false;
+                existing.PersistenceWarning = $"Database PostgreSQL hiện không kết nối được ({DbPersistenceHelper.LastDatabaseError}). Cập nhật chỉ lưu tạm trong RAM!";
+                SaveStore(store);
+                return existing;
+            }
         }
 
         public async Task<PropertyDto> UpdateAsync(string id, UpdatePropertyRequest request)
@@ -582,30 +716,35 @@ namespace Nhaxuong.SERVICE.Services
         public async Task<bool> DeleteAsync(int id)
         {
             var store = GetStore();
-            var item = store.FirstOrDefault(p => p.Id == id);
-            if (item == null) return false;
-
-            lock (_fileLock)
-            {
-                store.Remove(item);
-                SaveStoreNoLock(store);
-            }
-
             try
             {
                 var dbEntity = await _context.Properties.FirstOrDefaultAsync(p => p.Id == id);
+                DbPersistenceHelper.MarkConnected();
                 if (dbEntity != null)
                 {
                     _context.Properties.Remove(dbEntity);
                     await _context.SaveChangesAsync();
+                    lock (_fileLock)
+                    {
+                        store.RemoveAll(p => p.Id == id);
+                        SaveStoreNoLock(store);
+                    }
+                    return true;
                 }
+                return false;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[PropertyService] DB sync delete warning: {ex.Message}");
+                DbPersistenceHelper.MarkDisconnected(ex);
+                var item = store.FirstOrDefault(p => p.Id == id);
+                if (item == null) return false;
+                lock (_fileLock)
+                {
+                    store.Remove(item);
+                    SaveStoreNoLock(store);
+                }
+                return true;
             }
-
-            return true;
         }
 
         public async Task<bool> DeleteAsync(string id)

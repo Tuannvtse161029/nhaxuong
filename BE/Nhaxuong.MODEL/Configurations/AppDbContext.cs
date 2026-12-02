@@ -14,6 +14,8 @@ namespace Nhaxuong.MODEL.Configurations
         public DbSet<PropertyItem> Properties => Set<PropertyItem>();
         public DbSet<Subscriber> Subscribers => Set<Subscriber>();
         public DbSet<NoticeItem> Notices => Set<NoticeItem>();
+        public DbSet<UploadedAsset> UploadedAssets => Set<UploadedAsset>();
+        public DbSet<AppSetting> AppSettings => Set<AppSetting>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -22,6 +24,11 @@ namespace Nhaxuong.MODEL.Configurations
             // Configure Category Unique Code
             modelBuilder.Entity<Category>()
                 .HasIndex(c => c.Code)
+                .IsUnique();
+
+            // Configure UploadedAsset Unique FileName
+            modelBuilder.Entity<UploadedAsset>()
+                .HasIndex(a => a.FileName)
                 .IsUnique();
 
             // Configure Property - Category Relationship
