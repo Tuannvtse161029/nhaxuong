@@ -133,6 +133,18 @@ export const financeApi = {
     return axiosClient.post<any, FinanceBill>('/finance/bills', data)
   },
 
+  updateBill(
+    billId: number,
+    data: {
+      amount: number
+      preDiscountPercent: number
+      refundDiscountPercent: number
+      note?: string
+    }
+  ): Promise<FinanceBill> {
+    return axiosClient.put<any, FinanceBill>(`/finance/bills/${billId}`, data)
+  },
+
   recoverBill(
     billId: number,
     undo = false,

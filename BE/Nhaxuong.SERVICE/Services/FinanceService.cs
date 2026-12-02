@@ -11,6 +11,7 @@ namespace Nhaxuong.SERVICE.Services
         Task<FinanceOverviewResponse> GetOverviewAsync(string date, string? month = null);
         Task<FinanceDailyLedgerDto> UpdateDailyLedgerAsync(UpdateDailyLedgerRequest request);
         Task<FinanceBillDto> CreateBillAsync(CreateFinanceBillRequest request);
+        Task<FinanceBillDto> UpdateBillAsync(int billId, UpdateFinanceBillRequest request);
         Task<FinanceBillDto> RecoverBillAsync(int billId, RecoverBillRequest? request);
         Task<FinanceBillDto> CollectDiscountAsync(int billId, CollectDiscountRequest? request);
         Task<bool> DeleteBillAsync(int billId);
@@ -493,6 +494,36 @@ namespace Nhaxuong.SERVICE.Services
             await _context.SaveChangesAsync();
 
             var map = new Dictionary<int, FinanceChannel> { { channel.Id, channel } };
+            return MapBillDto(bill, map);
+        }
+
+        public async Task<FinanceBillDto> UpdateBillAsync(int billId, UpdateFinanceBillRequest request)
+        {
+            if (request.Amount <= 0) throw new ArgumentException("Số tiền chi phải lớn hơn 0.");
+
+            var bill = await _context.FinanceBills.FirstOrDefaultAsync(b => b.Id == billId)
+                ?? throw new KeyNotFoundException($"Không tìm thấy bill #{billId}");
+
+            var preAmt = (long)Math.Round(request.Amount * (request.PreDiscountPercent / 100.0), MidpointRounding.AwayFromZero);
+            var refundAmt = (long)Math.Round(request.Amount * (request.RefundDiscountPercent / 100.0), MidpointRounding.AwayFromZero);
+
+            bill.Amount = request.Amount;
+            bill.PreDiscountPercent = request.PreDiscountPercent;
+            bill.PreDiscountAmount = preAmt;
+            bill.RefundDiscountPercent = request.RefundDiscountPercent;
+            bill.RefundDiscountAmount = refundAmt;
+            bill.TotalDiscountAmount = preAmt + refundAmt;
+            bill.Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+
+            if (bill.RecoveredAmount > bill.Amount)
+            {
+                bill.RecoveredAmount = bill.Amount;
+            }
+            bill.IsRecovered = bill.RecoveredAmount >= bill.Amount;
+
+            await _context.SaveChangesAsync();
+            var ch = await _context.FinanceChannels.AsNoTracking().FirstOrDefaultAsync(c => c.Id == bill.ChannelId);
+            var map = ch != null ? new Dictionary<int, FinanceChannel> { { ch.Id, ch } } : new Dictionary<int, FinanceChannel>();
             return MapBillDto(bill, map);
         }
 

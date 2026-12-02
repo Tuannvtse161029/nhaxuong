@@ -80,6 +80,14 @@ export function Admin02Page() {
   const [otherNoteInput, setOtherNoteInput] = useState('')
   const [creatingOther, setCreatingOther] = useState(false)
 
+  // Edit Bill Modal State
+  const [editingBill, setEditingBill] = useState<FinanceBill | null>(null)
+  const [editBillAmountInput, setEditBillAmountInput] = useState('')
+  const [editBillPrePctInput, setEditBillPrePctInput] = useState('0')
+  const [editBillRefPctInput, setEditBillRefPctInput] = useState('0')
+  const [editBillNoteInput, setEditBillNoteInput] = useState('')
+  const [savingEditBill, setSavingEditBill] = useState(false)
+
   // Daily Capital & Held Capital Form
   const [capitalInput, setCapitalInput] = useState('')
   const [heldCapitalInput, setHeldCapitalInput] = useState('')
@@ -335,6 +343,40 @@ export function Admin02Page() {
       await loadData()
     } catch (err: any) {
       alert('Lỗi xóa chi phí khác: ' + err.message)
+    }
+  }
+
+  const openEditBillModal = (bill: FinanceBill) => {
+    setEditingBill(bill)
+    setEditBillAmountInput(bill.amount > 0 ? bill.amount.toLocaleString('vi-VN') : '')
+    setEditBillPrePctInput(String(bill.preDiscountPercent || 0))
+    setEditBillRefPctInput(String(bill.refundDiscountPercent || 0))
+    setEditBillNoteInput(bill.note || '')
+  }
+
+  const handleSaveEditBill = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingBill) return
+    const amt = parseDigits(editBillAmountInput)
+    if (amt <= 0) return alert('Vui lòng nhập số tiền hợp lệ!')
+    const prePctVal = parseFloat(editBillPrePctInput.replace(',', '.')) || 0
+    const ch = overview?.channels.find((c) => c.id === editingBill.channelId)
+    const refPctVal = ch?.isTwoTierDiscount ? parseFloat(editBillRefPctInput.replace(',', '.')) || 0 : 0
+
+    setSavingEditBill(true)
+    try {
+      await financeApi.updateBill(editingBill.id, {
+        amount: amt,
+        preDiscountPercent: prePctVal,
+        refundDiscountPercent: refPctVal,
+        note: editBillNoteInput.trim(),
+      })
+      setEditingBill(null)
+      await loadData()
+    } catch (err: any) {
+      alert('Lỗi cập nhật bill: ' + err.message)
+    } finally {
+      setSavingEditBill(false)
     }
   }
 
@@ -1541,6 +1583,16 @@ export function Admin02Page() {
 
                         <button
                           type="button"
+                          onClick={() => openEditBillModal(b)}
+                          className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-teal-300 hover:bg-teal-950/60 border border-slate-800 text-xs font-bold cursor-pointer"
+                          title="Sửa số tiền hoặc % giảm giá bill này"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span>Sửa</span>
+                        </button>
+
+                        <button
+                          type="button"
                           onClick={() => handleDeleteBill(b.id)}
                           className="p-2 rounded-xl text-red-400 hover:bg-red-950/60 border border-slate-800 cursor-pointer"
                           title="Xóa bill"
@@ -2042,6 +2094,155 @@ export function Admin02Page() {
           </form>
         </div>
       )}
+
+      {/* MODAL: SỬA BILL & CHỈNH LẠI % GIẢM GIÁ */}
+      {editingBill && (() => {
+        const editCh = overview?.channels.find((c) => c.id === editingBill.channelId)
+        const editAmt = parseDigits(editBillAmountInput)
+        const editPre = parseFloat(editBillPrePctInput.replace(',', '.')) || 0
+        const editRef = editCh?.isTwoTierDiscount ? parseFloat(editBillRefPctInput.replace(',', '.')) || 0 : 0
+        const editPreAmt = Math.round((editAmt * editPre) / 100)
+        const editRefAmt = Math.round((editAmt * editRef) / 100)
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+            <form
+              onSubmit={handleSaveEditBill}
+              className="w-full max-w-md rounded-2xl border border-teal-500/40 bg-slate-900 p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-black text-white flex items-center gap-2">
+                  <Edit2 className="w-4 h-4 text-teal-400" />
+                  <span>Sửa Bill — {editingBill.storeName} ({editingBill.channelName})</span>
+                </h3>
+                <button type="button" onClick={() => setEditingBill(null)} className="cursor-pointer">
+                  <X className="w-4 h-4 text-slate-400" />
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                  Số tiền chi (VD: 5.000.000):
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={editBillAmountInput}
+                    onChange={(e) => {
+                      const n = parseDigits(e.target.value)
+                      setEditBillAmountInput(n > 0 ? n.toLocaleString('vi-VN') : '')
+                    }}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-black text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const n = parseDigits(editBillAmountInput) * 1000
+                      if (n > 0) setEditBillAmountInput(n.toLocaleString('vi-VN'))
+                    }}
+                    className="px-3 rounded-xl bg-slate-800 border border-slate-700 text-xs font-black text-teal-300 hover:bg-slate-700 cursor-pointer shrink-0"
+                  >
+                    .000
+                  </button>
+                </div>
+              </div>
+
+              <div className={cn('grid gap-3', editCh?.isTwoTierDiscount ? 'grid-cols-2' : 'grid-cols-1')}>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                    {editCh?.isTwoTierDiscount ? '% Chi trước:' : '% Giảm giá:'}
+                  </label>
+                  <input
+                    type="text"
+                    value={editBillPrePctInput}
+                    onChange={(e) => setEditBillPrePctInput(e.target.value)}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-black text-amber-300"
+                  />
+                  {editCh && editCh.discountPresets.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {editCh.discountPresets.map((p) => (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() => setEditBillPrePctInput(String(p))}
+                          className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10.5px] font-bold text-amber-300 cursor-pointer"
+                        >
+                          {p}%
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {editCh?.isTwoTierDiscount && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-300 mb-1">% Hoàn lại:</label>
+                    <input
+                      type="text"
+                      value={editBillRefPctInput}
+                      onChange={(e) => setEditBillRefPctInput(e.target.value)}
+                      className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-black text-emerald-300"
+                    />
+                    {editCh.refundPresets.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mt-1.5">
+                        {editCh.refundPresets.map((p) => (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() => setEditBillRefPctInput(String(p))}
+                            className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10.5px] font-bold text-emerald-300 cursor-pointer"
+                          >
+                            {p}%
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-slate-400">
+                    {editCh?.isTwoTierDiscount ? 'Giảm giá chi trước:' : 'Tiền giảm giá:'}
+                  </span>
+                  <b className="text-amber-300">{fmtVnd(editPreAmt)}</b>
+                </div>
+                {editCh?.isTwoTierDiscount && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Giảm giá hoàn lại:</span>
+                    <b className="text-emerald-300">{fmtVnd(editRefAmt)}</b>
+                  </div>
+                )}
+                <div className="flex justify-between pt-1 border-t border-slate-800">
+                  <span className="font-bold text-white">Tổng giảm giá mới:</span>
+                  <b className="text-amber-400">{fmtVnd(editPreAmt + editRefAmt)}</b>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">Ghi chú bill:</label>
+                <input
+                  type="text"
+                  value={editBillNoteInput}
+                  onChange={(e) => setEditBillNoteInput(e.target.value)}
+                  placeholder="Ghi chú bill (tùy chọn)..."
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingEditBill}
+                className="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black text-xs cursor-pointer disabled:opacity-50"
+              >
+                {savingEditBill ? 'Đang lưu...' : 'Lưu Thay Đổi Bill'}
+              </button>
+            </form>
+          </div>
+        )
+      })()}
     </div>
   )
 }

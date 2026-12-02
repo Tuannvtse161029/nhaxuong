@@ -47,6 +47,24 @@ namespace Nhaxuong.API.CONTROLLER
             }
         }
 
+        [HttpPut("bills/{id:int}")]
+        public async Task<IActionResult> UpdateBill(int id, [FromBody] UpdateFinanceBillRequest request)
+        {
+            try
+            {
+                var updated = await _financeService.UpdateBillAsync(id, request);
+                return Ok(updated);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
         [HttpPost("bills/{id:int}/recover")]
         public async Task<IActionResult> RecoverBill(int id, [FromBody] RecoverBillRequest? request)
         {

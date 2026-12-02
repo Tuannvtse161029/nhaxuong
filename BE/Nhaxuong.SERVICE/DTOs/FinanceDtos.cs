@@ -112,6 +112,14 @@ namespace Nhaxuong.SERVICE.DTOs
         public string? Note { get; set; }
     }
 
+    public class UpdateFinanceBillRequest
+    {
+        public long Amount { get; set; }
+        public double PreDiscountPercent { get; set; }
+        public double RefundDiscountPercent { get; set; }
+        public string? Note { get; set; }
+    }
+
     public class RecoverBillRequest
     {
         public long? RecoveredAmount { get; set; }
