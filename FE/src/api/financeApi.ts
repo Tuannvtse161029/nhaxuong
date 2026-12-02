@@ -35,6 +35,8 @@ export interface FinanceDailyLedger {
   totalPreDiscount: number
   totalRefundDiscount: number
   totalDiscount: number
+  totalPendingDiscount: number
+  pendingDiscountBillCount: number
   billCount: number
 }
 
@@ -56,6 +58,9 @@ export interface FinanceBill {
   isRecovered: boolean
   recoveredAmount: number
   recoveredAt?: string | null
+  isDiscountCollected: boolean
+  discountNote?: string | null
+  discountCollectedAt?: string | null
   note?: string | null
   createdAt: string
 }
@@ -84,7 +89,10 @@ export interface FinanceOverviewResponse {
   monthTotalPreDiscount: number
   monthTotalRefundDiscount: number
   monthTotalDiscount: number
+  monthTotalPendingDiscount: number
+  monthPendingDiscountBillCount: number
   monthBillCount: number
+  pendingDiscountBills: FinanceBill[]
   history: FinanceDailyLedger[]
 }
 
@@ -122,6 +130,17 @@ export const financeApi = {
       undo,
       recoveredAmount,
       addToExisting,
+    })
+  },
+
+  collectDiscount(
+    billId: number,
+    isCollected: boolean,
+    discountNote?: string
+  ): Promise<FinanceBill> {
+    return axiosClient.post<any, FinanceBill>(`/finance/bills/${billId}/discount-collect`, {
+      isCollected,
+      discountNote,
     })
   },
 

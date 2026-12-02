@@ -61,6 +61,20 @@ namespace Nhaxuong.API.CONTROLLER
             }
         }
 
+        [HttpPost("bills/{id:int}/discount-collect")]
+        public async Task<IActionResult> CollectDiscount(int id, [FromBody] CollectDiscountRequest? request)
+        {
+            try
+            {
+                var updated = await _financeService.CollectDiscountAsync(id, request);
+                return Ok(updated);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+        }
+
         [HttpDelete("bills/{id:int}")]
         public async Task<IActionResult> DeleteBill(int id)
         {

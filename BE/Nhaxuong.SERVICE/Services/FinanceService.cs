@@ -12,6 +12,7 @@ namespace Nhaxuong.SERVICE.Services
         Task<FinanceDailyLedgerDto> UpdateDailyLedgerAsync(UpdateDailyLedgerRequest request);
         Task<FinanceBillDto> CreateBillAsync(CreateFinanceBillRequest request);
         Task<FinanceBillDto> RecoverBillAsync(int billId, RecoverBillRequest? request);
+        Task<FinanceBillDto> CollectDiscountAsync(int billId, CollectDiscountRequest? request);
         Task<bool> DeleteBillAsync(int billId);
         Task<FinanceChannelDto> UpsertChannelAsync(int? id, UpsertFinanceChannelRequest request);
         Task<bool> DeleteChannelAsync(int id);
@@ -175,9 +176,11 @@ namespace Nhaxuong.SERVICE.Services
         {
             var spent = dayBills.Sum(b => b.Amount);
             var recovered = dayBills.Sum(b => b.RecoveredAmount);
-            var preDisc = dayBills.Sum(b => b.PreDiscountAmount);
-            var refDisc = dayBills.Sum(b => b.RefundDiscountAmount);
-            var totDisc = dayBills.Sum(b => b.TotalDiscountAmount);
+            var collectedBills = dayBills.Where(b => b.IsDiscountCollected).ToList();
+            var pendingBills = dayBills.Where(b => !b.IsDiscountCollected && b.TotalDiscountAmount > 0).ToList();
+            var preDisc = collectedBills.Sum(b => b.PreDiscountAmount);
+            var refDisc = collectedBills.Sum(b => b.RefundDiscountAmount);
+            var totDisc = collectedBills.Sum(b => b.TotalDiscountAmount);
 
             return new FinanceDailyLedgerDto
             {
@@ -192,6 +195,8 @@ namespace Nhaxuong.SERVICE.Services
                 TotalPreDiscount = preDisc,
                 TotalRefundDiscount = refDisc,
                 TotalDiscount = totDisc,
+                TotalPendingDiscount = pendingBills.Sum(b => b.TotalDiscountAmount),
+                PendingDiscountBillCount = pendingBills.Count,
                 BillCount = dayBills.Count
             };
         }
@@ -213,7 +218,7 @@ namespace Nhaxuong.SERVICE.Services
                         ChannelName = ch?.Name ?? g.First().ChannelName,
                         Color = ch?.Color ?? "#0d9488",
                         TotalAmount = amt,
-                        TotalDiscount = g.Sum(x => x.TotalDiscountAmount),
+                        TotalDiscount = g.Where(x => x.IsDiscountCollected).Sum(x => x.TotalDiscountAmount),
                         BillCount = g.Count(),
                         Percentage = total > 0 ? Math.Round(amt * 100.0 / total, 1) : 0
                     };
@@ -292,6 +297,12 @@ namespace Nhaxuong.SERVICE.Services
 
             var monthSpent = monthBills.Sum(b => b.Amount);
             var monthRecovered = monthBills.Sum(b => b.RecoveredAmount);
+            var monthCollectedBills = monthBills.Where(b => b.IsDiscountCollected).ToList();
+            var monthPendingBills = monthBills
+                .Where(b => !b.IsDiscountCollected && b.TotalDiscountAmount > 0)
+                .OrderByDescending(b => b.Date)
+                .ThenByDescending(b => b.Id)
+                .ToList();
 
             return new FinanceOverviewResponse
             {
@@ -305,10 +316,13 @@ namespace Nhaxuong.SERVICE.Services
                 MonthTotalSpent = monthSpent,
                 MonthTotalRecovered = monthRecovered,
                 MonthNegativeCapital = monthSpent - monthRecovered,
-                MonthTotalPreDiscount = monthBills.Sum(b => b.PreDiscountAmount),
-                MonthTotalRefundDiscount = monthBills.Sum(b => b.RefundDiscountAmount),
-                MonthTotalDiscount = monthBills.Sum(b => b.TotalDiscountAmount),
+                MonthTotalPreDiscount = monthCollectedBills.Sum(b => b.PreDiscountAmount),
+                MonthTotalRefundDiscount = monthCollectedBills.Sum(b => b.RefundDiscountAmount),
+                MonthTotalDiscount = monthCollectedBills.Sum(b => b.TotalDiscountAmount),
+                MonthTotalPendingDiscount = monthPendingBills.Sum(b => b.TotalDiscountAmount),
+                MonthPendingDiscountBillCount = monthPendingBills.Count,
                 MonthBillCount = monthBills.Count,
+                PendingDiscountBills = monthPendingBills.Select(b => MapBillDto(b, channelMap)).ToList(),
                 History = history
             };
         }
@@ -335,6 +349,9 @@ namespace Nhaxuong.SERVICE.Services
                 IsRecovered = b.IsRecovered,
                 RecoveredAmount = b.RecoveredAmount,
                 RecoveredAt = b.RecoveredAt?.AddHours(7).ToString("HH:mm dd/MM"),
+                IsDiscountCollected = b.IsDiscountCollected,
+                DiscountNote = b.DiscountNote,
+                DiscountCollectedAt = b.DiscountCollectedAt?.AddHours(7).ToString("HH:mm dd/MM"),
                 Note = b.Note,
                 CreatedAt = b.CreatedAt.AddHours(7).ToString("HH:mm dd/MM")
             };
@@ -429,6 +446,29 @@ namespace Nhaxuong.SERVICE.Services
                 bill.RecoveredAmount = Math.Min(bill.Amount, Math.Max(0, newRecovered));
                 bill.IsRecovered = bill.RecoveredAmount >= bill.Amount;
                 bill.RecoveredAt = bill.RecoveredAmount > 0 ? DateTime.UtcNow : null;
+            }
+
+            await _context.SaveChangesAsync();
+            var ch = await _context.FinanceChannels.AsNoTracking().FirstOrDefaultAsync(c => c.Id == bill.ChannelId);
+            var map = ch != null ? new Dictionary<int, FinanceChannel> { { ch.Id, ch } } : new Dictionary<int, FinanceChannel>();
+            return MapBillDto(bill, map);
+        }
+
+        public async Task<FinanceBillDto> CollectDiscountAsync(int billId, CollectDiscountRequest? request)
+        {
+            var bill = await _context.FinanceBills.FirstOrDefaultAsync(b => b.Id == billId)
+                ?? throw new KeyNotFoundException($"Không tìm thấy bill #{billId}");
+
+            if (request != null)
+            {
+                bill.IsDiscountCollected = request.IsCollected;
+                bill.DiscountCollectedAt = request.IsCollected ? DateTime.UtcNow : null;
+                if (request.DiscountNote != null)
+                {
+                    bill.DiscountNote = string.IsNullOrWhiteSpace(request.DiscountNote)
+                        ? null
+                        : request.DiscountNote.Trim();
+                }
             }
 
             await _context.SaveChangesAsync();

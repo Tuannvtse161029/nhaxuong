@@ -17,6 +17,7 @@ import {
   ArrowRight,
   LogOut,
   Edit2,
+  Pencil,
   X,
   TrendingDown,
   BadgePercent,
@@ -67,6 +68,12 @@ export function Admin02Page() {
   const [recoverBillTarget, setRecoverBillTarget] = useState<FinanceBill | null>(null)
   const [recoverAmountInput, setRecoverAmountInput] = useState('')
   const [recoverSubmitting, setRecoverSubmitting] = useState(false)
+
+  // Discount Collection & Note Modal State
+  const [billListFilter, setBillListFilter] = useState<'day' | 'pending_discount'>('day')
+  const [discountNoteTarget, setDiscountNoteTarget] = useState<FinanceBill | null>(null)
+  const [discountNoteInput, setDiscountNoteInput] = useState('')
+  const [discountNoteSaving, setDiscountNoteSaving] = useState(false)
 
   // Daily Capital & Held Capital Form
   const [capitalInput, setCapitalInput] = useState('')
@@ -250,6 +257,39 @@ export function Admin02Page() {
       alert('Lỗi thu hồi vốn: ' + err.message)
     } finally {
       setRecoverSubmitting(false)
+    }
+  }
+
+  const handleToggleDiscountCollected = async (bill: FinanceBill) => {
+    try {
+      await financeApi.collectDiscount(bill.id, !bill.isDiscountCollected, bill.discountNote || undefined)
+      await loadData()
+    } catch (err: any) {
+      alert('Lỗi cập nhật trạng thái giảm giá: ' + err.message)
+    }
+  }
+
+  const openDiscountNoteModal = (bill: FinanceBill) => {
+    setDiscountNoteTarget(bill)
+    setDiscountNoteInput(bill.discountNote || '')
+  }
+
+  const handleSaveDiscountNote = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!discountNoteTarget) return
+    setDiscountNoteSaving(true)
+    try {
+      await financeApi.collectDiscount(
+        discountNoteTarget.id,
+        discountNoteTarget.isDiscountCollected,
+        discountNoteInput.trim()
+      )
+      setDiscountNoteTarget(null)
+      await loadData()
+    } catch (err: any) {
+      alert('Lỗi lưu ghi chú giảm giá: ' + err.message)
+    } finally {
+      setDiscountNoteSaving(false)
     }
   }
 
@@ -663,7 +703,7 @@ export function Admin02Page() {
                 </div>
               </div>
 
-              {/* Summary Boxes: Đã chi / Lấy lại vốn + Âm vốn + Tiền giảm giá */}
+              {/* Summary Boxes: Đã chi / Lấy lại vốn + Giảm giá đã lấy + Giảm giá chưa lấy */}
               <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Đã chi / Đã lấy lại vốn + Âm vốn */}
                 <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 flex flex-col justify-between">
@@ -701,14 +741,14 @@ export function Admin02Page() {
                   </div>
                 </div>
 
-                {/* Tiền giảm giá tổng hợp lọc theo ngày hoặc theo tháng */}
+                {/* Tiền giảm giá ĐÃ LẤY ĐƯỢC lọc theo ngày hoặc theo tháng */}
                 <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 flex flex-col justify-between">
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1.5">
                         <BadgePercent className="w-3.5 h-3.5 text-amber-400" />
                         <span>
-                          Giảm Giá {discountFilterMode === 'day' ? `Ngày ${selectedDate.slice(5)}` : `Tháng ${selectedMonth}`}
+                          Giảm Giá Đã Lấy {discountFilterMode === 'day' ? `(${selectedDate.slice(5)})` : `(T${selectedMonth.slice(5)})`}
                         </span>
                       </div>
                       <div className="flex bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[10px] font-bold">
@@ -741,13 +781,13 @@ export function Admin02Page() {
 
                   <div className="mt-2 pt-2 border-t border-slate-800 text-[11px] space-y-0.5 text-slate-300">
                     <div className="flex justify-between">
-                      <span>Giảm giá chi trước:</span>
+                      <span>Chi trước đã lấy:</span>
                       <b className="text-white">
                         {fmtVnd(discountFilterMode === 'day' ? ledger?.totalPreDiscount : overview?.monthTotalPreDiscount)}
                       </b>
                     </div>
                     <div className="flex justify-between">
-                      <span>Giảm giá hoàn lại (POS):</span>
+                      <span>Hoàn lại (POS) đã lấy:</span>
                       <b className="text-emerald-300">
                         {fmtVnd(discountFilterMode === 'day' ? ledger?.totalRefundDiscount : overview?.monthTotalRefundDiscount)}
                       </b>
@@ -759,6 +799,50 @@ export function Admin02Page() {
                       </b>
                     </div>
                   </div>
+                </div>
+
+                {/* Ô LỌC RIÊNG: GIẢM GIÁ CHƯA LẤY ĐƯỢC */}
+                <div className="sm:col-span-2 rounded-2xl border border-orange-500/40 bg-orange-950/20 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] font-black uppercase text-orange-300 flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 text-orange-400" />
+                      <span>
+                        Giảm Giá Chưa Lấy Được ({discountFilterMode === 'day' ? `Ngày ${selectedDate.slice(5)}` : `Tháng ${selectedMonth}`})
+                      </span>
+                    </div>
+                    <div className="flex items-baseline gap-2.5 mt-1">
+                      <span className="text-lg font-black text-orange-400">
+                        {fmtVnd(
+                          discountFilterMode === 'day'
+                            ? ledger?.totalPendingDiscount
+                            : overview?.monthTotalPendingDiscount
+                        )}
+                      </span>
+                      <span className="text-[11px] text-slate-300 font-semibold">
+                        ({discountFilterMode === 'day'
+                          ? ledger?.pendingDiscountBillCount || 0
+                          : overview?.monthPendingDiscountBillCount || 0}{' '}
+                        bill chưa lấy)
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBillListFilter((prev) => (prev === 'pending_discount' ? 'day' : 'pending_discount'))
+                    }
+                    className={cn(
+                      'px-3.5 py-2 rounded-xl text-xs font-black border cursor-pointer transition',
+                      billListFilter === 'pending_discount'
+                        ? 'bg-orange-500 text-slate-950 border-orange-400'
+                        : 'bg-slate-900 text-orange-300 border-orange-500/40 hover:bg-orange-950/50'
+                    )}
+                  >
+                    {billListFilter === 'pending_discount'
+                      ? 'Đang lọc: Chưa lấy giảm giá (Bấm để xem tất cả)'
+                      : `Lọc Xem ${overview?.monthPendingDiscountBillCount || 0} Bill Chưa Lấy Giảm Giá`}
+                  </button>
                 </div>
               </div>
             </div>
@@ -1074,8 +1158,14 @@ export function Admin02Page() {
                   </div>
                   <div className="pt-1 border-t border-slate-800 space-y-1">
                     <div className="flex justify-between">
-                      <span className="text-slate-400">Tổng tiền giảm giá tháng:</span>
+                      <span className="text-slate-400">Giảm giá đã lấy tháng:</span>
                       <b className="text-amber-400">{fmtVnd(overview?.monthTotalDiscount)}</b>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Giảm giá chưa lấy tháng:</span>
+                      <b className="text-orange-400">
+                        {fmtVnd(overview?.monthTotalPendingDiscount)} ({overview?.monthPendingDiscountBillCount || 0} bill)
+                      </b>
                     </div>
                     <div className="flex justify-between text-[11px] text-slate-400">
                       <span>Chi trước / Hoàn lại (POS):</span>
@@ -1090,21 +1180,47 @@ export function Admin02Page() {
               </div>
             </div>
 
-            {/* BILLS LIST FOR SELECTED DAY */}
+            {/* BILLS LIST FOR SELECTED DAY OR PENDING DISCOUNT */}
             <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-xs sm:text-sm font-black uppercase text-white">
-                  Danh Sách Bill Ngày {selectedDate} ({overview?.bills.length || 0} bill)
+                  {billListFilter === 'pending_discount'
+                    ? `Bill Chưa Lấy Được Giảm Giá Tháng ${selectedMonth} (${overview?.pendingDiscountBills.length || 0} bill)`
+                    : `Danh Sách Bill Ngày ${selectedDate} (${overview?.bills.length || 0} bill)`}
                 </h2>
+                <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setBillListFilter('day')}
+                    className={cn(
+                      'px-3 py-1 rounded-lg cursor-pointer',
+                      billListFilter === 'day' ? 'bg-teal-600 text-white' : 'text-slate-400'
+                    )}
+                  >
+                    Bill Ngày ({overview?.bills.length || 0})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBillListFilter('pending_discount')}
+                    className={cn(
+                      'px-3 py-1 rounded-lg cursor-pointer',
+                      billListFilter === 'pending_discount' ? 'bg-orange-500 text-slate-950' : 'text-orange-300'
+                    )}
+                  >
+                    Chưa Lấy Giảm Giá ({overview?.pendingDiscountBills.length || 0})
+                  </button>
+                </div>
               </div>
 
-              {!overview?.bills.length ? (
+              {!(billListFilter === 'pending_discount' ? overview?.pendingDiscountBills : overview?.bills)?.length ? (
                 <div className="py-8 text-center text-xs text-slate-400">
-                  Chưa có bill nào trong ngày {selectedDate}.
+                  {billListFilter === 'pending_discount'
+                    ? `Tất cả bill trong tháng ${selectedMonth} đều đã lấy giảm giá.`
+                    : `Chưa có bill nào trong ngày ${selectedDate}.`}
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  {overview.bills.map((b) => (
+                  {(billListFilter === 'pending_discount' ? overview?.pendingDiscountBills : overview?.bills)?.map((b) => (
                     <div
                       key={b.id}
                       className={cn(
@@ -1134,10 +1250,15 @@ export function Admin02Page() {
                             >
                               {b.channelName}
                             </span>
+                            {billListFilter === 'pending_discount' && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-teal-300">
+                                {b.date}
+                              </span>
+                            )}
                             <span className="text-[10px] text-slate-400">{b.createdAt}</span>
                           </div>
 
-                          <div className="text-xs text-slate-300 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                          <div className="text-xs text-slate-300 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                             <span>
                               Chi: <b className="text-white">{fmtVnd(b.amount)}</b>
                             </span>
@@ -1147,7 +1268,52 @@ export function Admin02Page() {
                               <b className="text-amber-400">{fmtVnd(b.totalDiscountAmount)}</b>
                             </span>
                           </div>
-                          {b.note && <p className="text-[11px] text-slate-400 mt-0.5">{b.note}</p>}
+
+                          {/* Trạng thái Đã lấy / Chưa lấy giảm giá + Cây bút bo tròn có màu ghi chú */}
+                          {b.totalDiscountAmount > 0 && (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleDiscountCollected(b)}
+                                className={cn(
+                                  'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition',
+                                  b.isDiscountCollected
+                                    ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 hover:bg-emerald-500/30'
+                                    : 'bg-orange-500/20 border-orange-400/60 text-orange-300 hover:bg-orange-500/30'
+                                )}
+                                title={
+                                  b.isDiscountCollected
+                                    ? 'Đã cộng vào tổng giảm giá (Bấm để hoàn tác)'
+                                    : 'Bấm khi đã lấy được giảm giá để + vào tổng giảm giá'
+                                }
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>
+                                  {b.isDiscountCollected ? 'Đã lấy giảm giá' : 'Chưa lấy giảm giá (Bấm để lấy)'}
+                                </span>
+                              </button>
+
+                              {!b.isDiscountCollected && (
+                                <button
+                                  type="button"
+                                  onClick={() => openDiscountNoteModal(b)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-[11px] font-black shadow hover:brightness-110 cursor-pointer transition"
+                                  title="Ghi chú lý do chưa lấy được giảm giá (VD: phúc thiếu)"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                  <span>{b.discountNote ? b.discountNote : 'Ghi chú'}</span>
+                                </button>
+                              )}
+
+                              {b.isDiscountCollected && b.discountNote && (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+                                  📝 {b.discountNote}
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          {b.note && <p className="text-[11px] text-slate-400 mt-1">{b.note}</p>}
                         </div>
                       </div>
 
@@ -1636,6 +1802,67 @@ export function Admin02Page() {
                 {recoverSubmitting ? 'Đang lưu...' : 'Xác Nhận Thu Hồi'}
               </button>
             </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: GHI CHÚ GIẢM GIÁ CHƯA LẤY ĐƯỢC */}
+      {discountNoteTarget && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveDiscountNote}
+            className="w-full max-w-md rounded-2xl border border-orange-500/40 bg-slate-900 p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black text-white flex items-center gap-2">
+                <span className="p-1.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950">
+                  <Pencil className="w-3.5 h-3.5" />
+                </span>
+                <span>Ghi Chú Giảm Giá — {discountNoteTarget.storeName}</span>
+              </h3>
+              <button type="button" onClick={() => setDiscountNoteTarget(null)} className="cursor-pointer">
+                <X className="w-4 h-4 text-slate-400" />
+              </button>
+            </div>
+
+            <div className="text-xs text-slate-300 bg-slate-950 border border-slate-800 rounded-xl p-3 flex justify-between">
+              <span>Tiền giảm giá chưa lấy:</span>
+              <b className="text-orange-400">{fmtVnd(discountNoteTarget.totalDiscountAmount)}</b>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-300 mb-1.5">
+                Nhập ghi chú (VD: phúc thiếu):
+              </label>
+              <input
+                type="text"
+                value={discountNoteInput}
+                onChange={(e) => setDiscountNoteInput(e.target.value)}
+                placeholder="VD: phúc thiếu, chờ hoàn POS..."
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                autoFocus
+              />
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {['phúc thiếu', 'chờ hoàn POS', 'chờ đối soát'].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setDiscountNoteInput(preset)}
+                    className="px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-amber-300 font-semibold cursor-pointer"
+                  >
+                    + {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={discountNoteSaving}
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-xs cursor-pointer disabled:opacity-50"
+            >
+              {discountNoteSaving ? 'Đang lưu...' : 'Lưu Ghi Chú'}
+            </button>
           </form>
         </div>
       )}

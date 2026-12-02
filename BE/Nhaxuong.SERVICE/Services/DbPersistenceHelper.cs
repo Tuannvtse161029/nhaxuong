@@ -156,9 +156,16 @@ namespace Nhaxuong.SERVICE.Services
                     ""IsRecovered"" BOOLEAN NOT NULL DEFAULT FALSE,
                     ""RecoveredAmount"" BIGINT NOT NULL DEFAULT 0,
                     ""RecoveredAt"" TIMESTAMPTZ NULL,
+                    ""IsDiscountCollected"" BOOLEAN NOT NULL DEFAULT FALSE,
+                    ""DiscountNote"" VARCHAR(500) NULL,
+                    ""DiscountCollectedAt"" TIMESTAMPTZ NULL,
                     ""Note"" VARCHAR(500) NULL,
                     ""CreatedAt"" TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 );
+
+                ALTER TABLE ""FinanceBills"" ADD COLUMN IF NOT EXISTS ""IsDiscountCollected"" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE ""FinanceBills"" ADD COLUMN IF NOT EXISTS ""DiscountNote"" VARCHAR(500) NULL;
+                ALTER TABLE ""FinanceBills"" ADD COLUMN IF NOT EXISTS ""DiscountCollectedAt"" TIMESTAMPTZ NULL;
             ");
 
             await SyncSequenceAsync(db, "Categories");

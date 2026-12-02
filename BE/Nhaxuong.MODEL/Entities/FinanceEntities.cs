@@ -120,6 +120,13 @@ namespace Nhaxuong.MODEL.Entities
 
         public DateTime? RecoveredAt { get; set; }
 
+        public bool IsDiscountCollected { get; set; } = false; // Đã lấy được tiền giảm giá chưa
+
+        [MaxLength(500)]
+        public string? DiscountNote { get; set; } // Ghi chú giảm giá chưa lấy VD: "phúc thiếu"
+
+        public DateTime? DiscountCollectedAt { get; set; }
+
         [MaxLength(500)]
         public string? Note { get; set; }
 

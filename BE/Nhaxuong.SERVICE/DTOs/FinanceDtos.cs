@@ -59,6 +59,8 @@ namespace Nhaxuong.SERVICE.DTOs
         public long TotalPreDiscount { get; set; }
         public long TotalRefundDiscount { get; set; }
         public long TotalDiscount { get; set; }
+        public long TotalPendingDiscount { get; set; }
+        public int PendingDiscountBillCount { get; set; }
         public int BillCount { get; set; }
     }
 
@@ -89,6 +91,9 @@ namespace Nhaxuong.SERVICE.DTOs
         public bool IsRecovered { get; set; }
         public long RecoveredAmount { get; set; }
         public string? RecoveredAt { get; set; }
+        public bool IsDiscountCollected { get; set; }
+        public string? DiscountNote { get; set; }
+        public string? DiscountCollectedAt { get; set; }
         public string? Note { get; set; }
         public string CreatedAt { get; set; } = string.Empty;
     }
@@ -110,6 +115,12 @@ namespace Nhaxuong.SERVICE.DTOs
         public long? RecoveredAmount { get; set; }
         public bool AddToExisting { get; set; } = false;
         public bool Undo { get; set; }
+    }
+
+    public class CollectDiscountRequest
+    {
+        public bool IsCollected { get; set; }
+        public string? DiscountNote { get; set; }
     }
 
     public class ChannelPieSliceDto
@@ -138,7 +149,10 @@ namespace Nhaxuong.SERVICE.DTOs
         public long MonthTotalPreDiscount { get; set; }
         public long MonthTotalRefundDiscount { get; set; }
         public long MonthTotalDiscount { get; set; }
+        public long MonthTotalPendingDiscount { get; set; }
+        public int MonthPendingDiscountBillCount { get; set; }
         public int MonthBillCount { get; set; }
+        public List<FinanceBillDto> PendingDiscountBills { get; set; } = new();
         public List<FinanceDailyLedgerDto> History { get; set; } = new();
     }
 }
