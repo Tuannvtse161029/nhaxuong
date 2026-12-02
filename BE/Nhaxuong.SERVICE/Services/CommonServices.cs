@@ -526,7 +526,7 @@ namespace Nhaxuong.SERVICE.Services
         private readonly AppDbContext _context;
         private static readonly object _noticeLock = new();
         private static List<NoticeDto>? _noticeStore;
-        private static string _activeTicker = "Tổng kho khung xưởng & sắt thép tại Dĩ An - Bình Dương & Lâm Đồng. Xem mô hình 3D kết cấu 360° trực tuyến!";
+        private static string _activeTicker = "Tổng kho khung xưởng & sắt thép tại Dĩ An - Bình Dương & Đồng Nai. Hotline: 0965 985 468!";
         private static readonly string DataFilePath;
         private const string TickerSettingKey = "ActiveTicker";
 

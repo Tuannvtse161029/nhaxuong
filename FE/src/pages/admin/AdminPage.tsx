@@ -83,7 +83,7 @@ export function AdminPage() {
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-base sm:text-lg font-black tracking-tight text-white uppercase font-sans">
-                    NHAXUONG<span className="text-teal-400">.VN</span>
+                    NHAXUONGMYTHUAN<span className="text-teal-400">.VN</span>
                   </span>
                   <span className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-400">
                     CỔNG QUẢN TRỊ VIÊN
@@ -160,7 +160,7 @@ export function AdminPage() {
             CỔNG ĐĂNG NHẬP QUẢN TRỊ
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Khu vực bảo mật riêng dành cho Quản Trị Viên sàn NHAXUONG.VN
+            Khu vực bảo mật riêng dành cho Quản Trị Viên sàn NHAXUONGMYTHUAN.VN
           </p>
         </div>
 
@@ -231,7 +231,7 @@ export function AdminPage() {
         </form>
 
         <p className="text-[11px] text-center text-slate-500 mt-6">
-          Chỉ nhân sự kỹ thuật & quản lý kho bãi NHAXUONG.VN mới có quyền truy cập cổng này.
+          Chỉ nhân sự kỹ thuật & quản lý kho bãi NHAXUONGMYTHUAN.VN mới có quyền truy cập cổng này.
         </p>
       </div>
     </div>

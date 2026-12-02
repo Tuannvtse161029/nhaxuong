@@ -167,7 +167,7 @@ export function HomePage() {
               </span>
             </h1>
             <p className="text-xs text-slate-300 mt-0.5">
-              Khung Zamil, Thép hình I, Tôn lợp, Tôn sàn, Ống PCCC & Thiết kế 3D tại Bình Dương, Lâm Đồng, Đồng Nai
+              Khung Zamil, Thép hình I, Tôn lợp, Tôn sàn, Ống PCCC & Thiết kế 3D tại Bình Dương, Dĩ An, Đồng Nai, Tân Uyên
             </p>
           </div>
 

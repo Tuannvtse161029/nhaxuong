@@ -33,7 +33,7 @@ export function AdminAi3DModal({ isOpen, onClose, onSelectModelUrl }: AdminAi3DM
     {
       id: 'msg-welcome',
       sender: 'ai',
-      text: 'Xin chào! Tôi là Trợ Lý Kỹ Sư AI của Nhaxuong.vn. Bạn hãy nhập bất kỳ yêu cầu thiết kế nhà xưởng nào (ví dụ: "Dựng xưởng Zamil 30x60m có cẩu trục 5 tấn", "Xưởng thép I 24x84m không cẩu", hay kích thước bất kỳ bạn muốn), tôi sẽ tự động tính toán kết cấu và xuất mô hình 3D xoay 360° tương tác ngay tại đây!',
+      text: 'Xin chào! Tôi là Trợ Lý Kỹ Sư AI của NHAXUONGMYTHUAN.VN. Bạn hãy nhập bất kỳ yêu cầu thiết kế nhà xưởng nào (ví dụ: "Dựng xưởng Zamil 30x60m có cẩu trục 5 tấn", "Xưởng thép I 24x84m không cẩu", hay kích thước bất kỳ bạn muốn), tôi sẽ tự động tính toán kết cấu và xuất mô hình 3D xoay 360° tương tác ngay tại đây!',
       timestamp: 'Vừa xong',
     },
   ])

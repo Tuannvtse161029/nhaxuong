@@ -50,7 +50,7 @@ export function Footer() {
               </div>
               <div>
                 <span className="text-xl font-black text-slate-900 dark:text-white uppercase tracking-tight">
-                  NHAXUONG<span className="text-teal-600 dark:text-teal-400">.VN</span>
+                  NHAXUONGMYTHUAN<span className="text-teal-600 dark:text-teal-400">.VN</span>
                 </span>
                 <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   Tổng Kho Khung Xưởng & Sắt Thép Miền Nam
@@ -59,7 +59,7 @@ export function Footer() {
             </div>
 
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              Sàn giao dịch và thanh lý kết cấu nhà xưởng tiền chế, dầm thép I 200/I 300/I 500, tôn sàn decking, ống PCCC và bản vẽ thiết kế 3D. Hỗ trợ bốc xếp, cẩu hạ và vận chuyển tận chân công trình tại Bình Dương, Dĩ An, Lâm Đồng và các tỉnh lân cận.
+              Sàn giao dịch và thanh lý kết cấu nhà xưởng tiền chế, dầm thép I 200/I 300/I 500, tôn sàn decking, ống PCCC và bản vẽ thiết kế 3D. Hỗ trợ bốc xếp, cẩu hạ và vận chuyển tận chân công trình và các bãi tại Bình Dương, Dĩ An, Đồng Nai, Tân Uyên và các tỉnh lân cận.
             </p>
 
             <div className="space-y-2.5 text-xs pt-1">
@@ -85,7 +85,7 @@ export function Footer() {
               </div>
               <div className="flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
                 <Mail className="w-4 h-4 text-teal-600 shrink-0" />
-                <span>Email Hỗ Trợ: contact@nhaxuong.vn</span>
+                <span>Email Hỗ Trợ: contact@nhaxuongmythuan.vn</span>
               </div>
             </div>
           </div>
@@ -134,7 +134,7 @@ export function Footer() {
       {/* Bottom Bar */}
       <div className="border-t border-slate-100 bg-slate-50 py-4 px-6 text-center text-xs text-slate-500 dark:border-slate-900 dark:bg-slate-900/60 dark:text-slate-400">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <p>© {new Date().getFullYear()} NHAXUONG.VN - Bản quyền thuộc Công Ty Cổ Phần Nhà Xưởng Việt Nam.</p>
+          <p>© {new Date().getFullYear()} NHAXUONGMYTHUAN.VN - Bản quyền thuộc Hệ Thống Nhà Xưởng Mỹ Thuận.</p>
           <div className="flex items-center gap-4 text-[11px] font-medium">
             <span className="hover:text-teal-600 transition-colors cursor-pointer">Quy chế hoạt động sàn</span>
             <span>•</span>

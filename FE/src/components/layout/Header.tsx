@@ -43,7 +43,7 @@ export function Header() {
             </span>
             <span className="text-slate-600">|</span>
             <span className="text-slate-300">
-              Tổng kho: Dĩ An, Thuận An (Bình Dương) • Bảo Lộc (Lâm Đồng) • Đồng Nai
+              Tổng kho: Dĩ An • Thuận An • Tân Uyên • Đồng Nai • Bình Dương
             </span>
           </div>
 
@@ -69,7 +69,7 @@ export function Header() {
 
       <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 w-full">
         <div className="flex items-center justify-between h-14 sm:h-20 gap-1.5 sm:gap-4">
-          {/* Logo Brand: NHAXUONG.VN */}
+          {/* Logo Brand: NHAXUONGMYTHUAN.VN */}
           <Link
             to="/"
             onClick={() => {
@@ -82,8 +82,8 @@ export function Header() {
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="text-base sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white uppercase font-sans whitespace-nowrap">
-                  NHAXUONG<span className="text-teal-600 dark:text-teal-400">.VN</span>
+                <span className="text-xs sm:text-xl lg:text-2xl font-black tracking-tight text-slate-900 dark:text-white uppercase font-sans whitespace-nowrap">
+                  NHAXUONGMYTHUAN<span className="text-teal-600 dark:text-teal-400">.VN</span>
                 </span>
                 <span className="hidden lg:inline-block rounded-md border border-teal-500/30 bg-teal-50 px-1.5 py-0.5 text-[9px] font-bold text-teal-700 dark:border-teal-900 dark:bg-teal-950/60 dark:text-teal-300">
                   KHO BÃI & SẮT THÉP

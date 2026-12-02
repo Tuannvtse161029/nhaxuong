@@ -29,7 +29,7 @@ const DICTIONARY: Record<Language, Record<string, string>> = {
     // Hero Banner
     'hero_title': 'Sàn Giao Dịch Khung Xưởng & Sắt Thép',
     'hero_badge': 'Hàng Mới Về',
-    'hero_sub': 'Khung Zamil, Thép hình I, Tôn lợp, Tôn sàn, Ống PCCC & Thiết kế 3D tại Bình Dương, Lâm Đồng, Đồng Nai',
+    'hero_sub': 'Khung Zamil, Thép hình I, Tôn lợp, Tôn sàn, Ống PCCC & Thiết kế 3D tại Bình Dương, Dĩ An, Đồng Nai, Tân Uyên',
     'hotline_btn': 'Hotline: 0965 985 468',
 
     // Horizontal Category Strip
@@ -115,7 +115,7 @@ const DICTIONARY: Record<Language, Record<string, string>> = {
     // Hero Banner
     'hero_title': 'Industrial Factory & Steel Trading Portal',
     'hero_badge': 'New Arrivals',
-    'hero_sub': 'Zamil Frames, I-Beams, Roofing, Decking, Firefighting Pipes & 3D Drawings in Binh Duong, Lam Dong, Dong Nai',
+    'hero_sub': 'Zamil Frames, I-Beams, Roofing, Decking, Firefighting Pipes & 3D Drawings in Binh Duong, Di An, Dong Nai, Tan Uyen',
     'hotline_btn': 'Hotline: 0965 985 468',
 
     // Horizontal Category Strip

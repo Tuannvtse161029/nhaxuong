@@ -1003,7 +1003,7 @@ export function AuthModal() {
 
               {/* Terms & Privacy */}
               <p className="text-[10px] text-center text-slate-400 leading-relaxed pt-3">
-                Bằng việc tiếp tục, bạn đồng ý với <b>Quy chế hoạt động sàn</b> và <b>Chính sách bảo mật</b> của NHAXUONG.VN.
+                Bằng việc tiếp tục, bạn đồng ý với <b>Quy chế hoạt động sàn</b> và <b>Chính sách bảo mật</b> của NHAXUONGMYTHUAN.VN.
               </p>
             </div>
           )}

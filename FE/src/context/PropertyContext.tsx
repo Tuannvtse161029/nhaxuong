@@ -123,7 +123,7 @@ export function PropertyProvider({ children }: { children: ReactNode }) {
   )
   const [role, setRoleState] = useState<'user' | 'admin'>('user')
   const [activeNoticeText, setActiveNoticeText] = useState(
-    'Tổng kho khung xưởng & sắt thép tại Dĩ An - Bình Dương & Lâm Đồng. Hotline: 0965 985 468!'
+    'Tổng kho khung xưởng & sắt thép tại Dĩ An - Bình Dương & Đồng Nai. Hotline: 0965 985 468!'
   )
 
   const [filterState, setFilterStateInternal] = useState<PropertyFilterState>(DEFAULT_FILTER)
