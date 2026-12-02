@@ -70,9 +70,9 @@ namespace Nhaxuong.SERVICE.Services
                     Name = "VNPay",
                     Code = "VNPAY",
                     Color = "#0284c7",
-                    IsTwoTierDiscount = false,
-                    DiscountPresetsJson = JsonSerializer.Serialize(new[] { 1.0, 2.0, 3.0, 5.0 }),
-                    RefundPresetsJson = JsonSerializer.Serialize(Array.Empty<double>()),
+                    IsTwoTierDiscount = true,
+                    DiscountPresetsJson = JsonSerializer.Serialize(new[] { 1.17, 1.2, 1.35 }),
+                    RefundPresetsJson = JsonSerializer.Serialize(new[] { 0.8, 0.83, 0.9 }),
                     SortOrder = 2
                 },
                 new()
@@ -120,8 +120,8 @@ namespace Nhaxuong.SERVICE.Services
                 new() { ChannelId = momo.Id, Name = "TAP HOA HN", Description = "Cửa hàng Tạp Hóa Hà Nội - MoMo 01", DefaultPreDiscountPercent = 5.0 },
                 new() { ChannelId = momo.Id, Name = "Cửa Hàng MoMo 02", Description = "Điểm giao dịch MoMo 02", DefaultPreDiscountPercent = 3.0 },
                 new() { ChannelId = momo.Id, Name = "Cửa Hàng MoMo 03", Description = "Điểm giao dịch MoMo 03", DefaultPreDiscountPercent = 2.0 },
-                new() { ChannelId = vnpay.Id, Name = "VNPay Store 01", Description = "Cửa hàng VNPay QR 01", DefaultPreDiscountPercent = 2.0 },
-                new() { ChannelId = vnpay.Id, Name = "VNPay Store 02", Description = "Cửa hàng VNPay QR 02", DefaultPreDiscountPercent = 3.0 },
+                new() { ChannelId = vnpay.Id, Name = "VNPay Store 01", Description = "Cửa hàng VNPay QR 01 (Chi trước + Hoàn lại)", DefaultPreDiscountPercent = 1.35, DefaultRefundDiscountPercent = 0.83 },
+                new() { ChannelId = vnpay.Id, Name = "VNPay Store 02", Description = "Cửa hàng VNPay QR 02 (Chi trước + Hoàn lại)", DefaultPreDiscountPercent = 1.2, DefaultRefundDiscountPercent = 0.83 },
                 new() { ChannelId = pos.Id, Name = "Máy POS 01", Description = "POS quẹt thẻ 01 (Chi trước + Hoàn lại)", DefaultPreDiscountPercent = 1.35, DefaultRefundDiscountPercent = 0.83 }
             };
 
