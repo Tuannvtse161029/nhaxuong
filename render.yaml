@@ -37,4 +37,8 @@ services:
         value: "tthgbhszgqjqprlh"
       - key: EmailSettings__EnableSsl
         value: "true"
+      - key: EmailSettings__EmailApiUrl
+        value: "https://www.nhaxuongmythuan.com/api/send-email"
+      - key: EmailSettings__VerificationUrl
+        value: "https://www.nhaxuongmythuan.com/verify-email"
     healthCheckPath: /healthz

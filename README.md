@@ -8,7 +8,7 @@ Dự án nền tảng BĐS Công nghiệp (Frontend React 19 + Three.js + Vite v
 
 | Phần | Nền tảng | Trạng thái | Đường dẫn trực tiếp |
 | :--- | :--- | :--- | :--- |
-| **Frontend (FE)** | **Vercel** | ![Deployed](https://img.shields.io/badge/Vercel-LIVE-success?style=for-the-badge&logo=vercel) | [nhaxuong-fe.vercel.app](https://nhaxuong-fe.vercel.app) |
+| **Frontend (FE)** | **Vercel** | ![Deployed](https://img.shields.io/badge/Vercel-LIVE-success?style=for-the-badge&logo=vercel) | [www.nhaxuongmythuan.com](https://www.nhaxuongmythuan.com) |
 | **Backend (BE)** | **Render** | ![Deployed](https://img.shields.io/badge/Render-LIVE-success?style=for-the-badge&logo=render) | [nhaxuong-backend.onrender.com](https://nhaxuong-backend.onrender.com) |
 
 ---

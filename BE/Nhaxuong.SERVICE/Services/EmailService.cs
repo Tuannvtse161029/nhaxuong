@@ -95,7 +95,7 @@ namespace Nhaxuong.SERVICE.Services
         </div>
         <div class=""footer"">
             Đây là email tự động từ Hệ Thống Nhà Xưởng.<br>
-            Hotline: 0965 985 468 | Website: <a href=""https://nhaxuong-fe.vercel.app"">nhaxuong-fe.vercel.app</a><br>
+            Hotline: 0965 985 468 | Website: <a href=""https://www.nhaxuongmythuan.com"">www.nhaxuongmythuan.com</a><br>
             © 2026 Hệ Thống Nhà Xưởng. All rights reserved.
         </div>
     </div>
@@ -105,7 +105,7 @@ namespace Nhaxuong.SERVICE.Services
             email.Body = new TextPart(TextFormat.Html) { Text = htmlBody };
 
             // 1. Try Vercel Serverless Email Relay (HTTPS Port 443 - Never blocked on Render Free)
-            var emailApiUrl = _configuration["EmailSettings:EmailApiUrl"] ?? "https://nhaxuong-fe.vercel.app/api/send-email";
+            var emailApiUrl = _configuration["EmailSettings:EmailApiUrl"] ?? "https://www.nhaxuongmythuan.com/api/send-email";
             if (!string.IsNullOrWhiteSpace(emailApiUrl))
             {
                 try
