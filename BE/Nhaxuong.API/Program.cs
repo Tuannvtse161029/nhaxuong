@@ -43,6 +43,7 @@ builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<ISubscriberService, SubscriberService>();
 builder.Services.AddScoped<INoticeService, NoticeService>();
 builder.Services.AddScoped<IAi3DService, Ai3DService>();
+builder.Services.AddScoped<IFinanceService, FinanceService>();
 
 // 4. Configure JWT Authentication
 var jwtKey = builder.Configuration["Jwt:Key"] ?? "Nhaxuong_DevOnly_LocalJwtSecretKey_ChangeInProduction_AtLeast32Bytes";

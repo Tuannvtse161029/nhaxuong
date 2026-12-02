@@ -16,6 +16,10 @@ namespace Nhaxuong.MODEL.Configurations
         public DbSet<NoticeItem> Notices => Set<NoticeItem>();
         public DbSet<UploadedAsset> UploadedAssets => Set<UploadedAsset>();
         public DbSet<AppSetting> AppSettings => Set<AppSetting>();
+        public DbSet<FinanceChannel> FinanceChannels => Set<FinanceChannel>();
+        public DbSet<FinanceStore> FinanceStores => Set<FinanceStore>();
+        public DbSet<FinanceDailyLedger> FinanceDailyLedgers => Set<FinanceDailyLedger>();
+        public DbSet<FinanceBill> FinanceBills => Set<FinanceBill>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -29,6 +33,11 @@ namespace Nhaxuong.MODEL.Configurations
             // Configure UploadedAsset Unique FileName
             modelBuilder.Entity<UploadedAsset>()
                 .HasIndex(a => a.FileName)
+                .IsUnique();
+
+            // Configure FinanceDailyLedger Unique Date
+            modelBuilder.Entity<FinanceDailyLedger>()
+                .HasIndex(l => l.Date)
                 .IsUnique();
 
             // Configure Property - Category Relationship

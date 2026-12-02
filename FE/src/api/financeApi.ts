@@ -1,0 +1,178 @@
+import axiosClient from './axiosClient'
+
+export interface FinanceStore {
+  id: number
+  channelId: number
+  name: string
+  description?: string | null
+  imageUrl?: string | null
+  defaultPreDiscountPercent: number
+  defaultRefundDiscountPercent: number
+}
+
+export interface FinanceChannel {
+  id: number
+  name: string
+  code: string
+  color: string
+  imageUrl?: string | null
+  isTwoTierDiscount: boolean
+  discountPresets: number[]
+  refundPresets: number[]
+  sortOrder: number
+  stores: FinanceStore[]
+}
+
+export interface FinanceDailyLedger {
+  date: string
+  capital: number
+  heldCapital: number
+  heldNote?: string | null
+  totalSpent: number
+  totalRecovered: number
+  negativeCapital: number
+  remainingCapital: number
+  totalPreDiscount: number
+  totalRefundDiscount: number
+  totalDiscount: number
+  billCount: number
+}
+
+export interface FinanceBill {
+  id: number
+  date: string
+  channelId: number
+  channelName: string
+  channelColor: string
+  storeId?: number | null
+  storeName: string
+  storeImageUrl?: string | null
+  amount: number
+  preDiscountPercent: number
+  preDiscountAmount: number
+  refundDiscountPercent: number
+  refundDiscountAmount: number
+  totalDiscountAmount: number
+  isRecovered: boolean
+  recoveredAmount: number
+  recoveredAt?: string | null
+  note?: string | null
+  createdAt: string
+}
+
+export interface ChannelPieSlice {
+  channelId: number
+  channelName: string
+  color: string
+  totalAmount: number
+  totalDiscount: number
+  billCount: number
+  percentage: number
+}
+
+export interface FinanceOverviewResponse {
+  date: string
+  month: string
+  ledger: FinanceDailyLedger
+  bills: FinanceBill[]
+  channels: FinanceChannel[]
+  dayBreakdown: ChannelPieSlice[]
+  monthBreakdown: ChannelPieSlice[]
+  monthTotalSpent: number
+  monthTotalRecovered: number
+  monthTotalDiscount: number
+  history: FinanceDailyLedger[]
+}
+
+export const financeApi = {
+  getOverview(date: string, month?: string): Promise<FinanceOverviewResponse> {
+    const params = new URLSearchParams({ date })
+    if (month) params.append('month', month)
+    return axiosClient.get<any, FinanceOverviewResponse>(`/finance/overview?${params.toString()}`)
+  },
+
+  updateLedger(data: { date: string; capital: number; heldCapital: number; heldNote?: string }): Promise<FinanceDailyLedger> {
+    return axiosClient.put<any, FinanceDailyLedger>('/finance/ledger', data)
+  },
+
+  createBill(data: {
+    date: string
+    channelId: number
+    storeId?: number | null
+    storeName?: string
+    amount: number
+    preDiscountPercent: number
+    refundDiscountPercent: number
+    note?: string
+  }): Promise<FinanceBill> {
+    return axiosClient.post<any, FinanceBill>('/finance/bills', data)
+  },
+
+  recoverBill(billId: number, undo = false, recoveredAmount?: number): Promise<FinanceBill> {
+    return axiosClient.post<any, FinanceBill>(`/finance/bills/${billId}/recover`, { undo, recoveredAmount })
+  },
+
+  deleteBill(billId: number): Promise<void> {
+    return axiosClient.delete(`/finance/bills/${billId}`)
+  },
+
+  createChannel(data: {
+    name: string
+    code?: string
+    color?: string
+    imageUrl?: string | null
+    isTwoTierDiscount: boolean
+    discountPresets?: number[]
+    refundPresets?: number[]
+  }): Promise<FinanceChannel> {
+    return axiosClient.post<any, FinanceChannel>('/finance/channels', data)
+  },
+
+  updateChannel(
+    id: number,
+    data: {
+      name: string
+      code?: string
+      color?: string
+      imageUrl?: string | null
+      isTwoTierDiscount: boolean
+      discountPresets?: number[]
+      refundPresets?: number[]
+    }
+  ): Promise<FinanceChannel> {
+    return axiosClient.put<any, FinanceChannel>(`/finance/channels/${id}`, data)
+  },
+
+  deleteChannel(id: number): Promise<void> {
+    return axiosClient.delete(`/finance/channels/${id}`)
+  },
+
+  createStore(data: {
+    channelId: number
+    name: string
+    description?: string
+    imageUrl?: string | null
+    defaultPreDiscountPercent: number
+    defaultRefundDiscountPercent: number
+  }): Promise<FinanceStore> {
+    return axiosClient.post<any, FinanceStore>('/finance/stores', data)
+  },
+
+  updateStore(
+    id: number,
+    data: {
+      channelId: number
+      name: string
+      description?: string
+      imageUrl?: string | null
+      defaultPreDiscountPercent: number
+      defaultRefundDiscountPercent: number
+    }
+  ): Promise<FinanceStore> {
+    return axiosClient.put<any, FinanceStore>(`/finance/stores/${id}`, data)
+  },
+
+  deleteStore(id: number): Promise<void> {
+    return axiosClient.delete(`/finance/stores/${id}`)
+  },
+}
