@@ -178,18 +178,46 @@ namespace Nhaxuong.SERVICE.Services
             return ledger;
         }
 
+        private static (long pre, long refund) SplitCollectedDiscountByChannel(
+            FinanceBill b,
+            Dictionary<int, FinanceChannel>? channelMap = null)
+        {
+            var code = (channelMap != null && channelMap.TryGetValue(b.ChannelId, out var ch)
+                ? ch.Code
+                : b.ChannelName).Trim().ToUpperInvariant();
+
+            if (code.Contains("MOMO"))
+            {
+                return (0, b.TotalDiscountAmount);
+            }
+
+            if (code.Contains("VNPAY") || code.Contains("POS"))
+            {
+                return (b.TotalDiscountAmount, 0);
+            }
+
+            return (b.PreDiscountAmount, b.RefundDiscountAmount);
+        }
+
         private static FinanceDailyLedgerDto ComputeDaySummary(
             FinanceDailyLedger ledger,
             List<FinanceBill> dayBills,
-            List<FinanceOtherExpense>? dayOtherExpenses = null)
+            List<FinanceOtherExpense>? dayOtherExpenses = null,
+            Dictionary<int, FinanceChannel>? channelMap = null)
         {
             var spent = dayBills.Sum(b => b.Amount);
             var recovered = dayBills.Sum(b => b.RecoveredAmount);
             var otherExp = (dayOtherExpenses ?? new List<FinanceOtherExpense>()).Where(e => !e.IsReturned).Sum(e => e.Amount);
             var collectedBills = dayBills.Where(b => b.IsDiscountCollected).ToList();
             var pendingBills = dayBills.Where(b => !b.IsDiscountCollected && b.TotalDiscountAmount > 0).ToList();
-            var preDisc = collectedBills.Sum(b => b.PreDiscountAmount);
-            var refDisc = collectedBills.Sum(b => b.RefundDiscountAmount);
+            long preDisc = 0;
+            long refDisc = 0;
+            foreach (var b in collectedBills)
+            {
+                var (p, r) = SplitCollectedDiscountByChannel(b, channelMap);
+                preDisc += p;
+                refDisc += r;
+            }
             var totDisc = collectedBills.Sum(b => b.TotalDiscountAmount);
 
             return new FinanceDailyLedgerDto
@@ -297,7 +325,7 @@ namespace Nhaxuong.SERVICE.Services
             {
                 var list = billsByDate.TryGetValue(l.Date, out var bList) ? bList : new List<FinanceBill>();
                 var oList = otherByDate.TryGetValue(l.Date, out var oFound) ? oFound : new List<FinanceOtherExpense>();
-                return ComputeDaySummary(l, list, oList);
+                return ComputeDaySummary(l, list, oList, channelMap);
             }).ToList();
 
             var channelDtos = channels.Select(c => new FinanceChannelDto
@@ -334,11 +362,20 @@ namespace Nhaxuong.SERVICE.Services
                 .ThenByDescending(b => b.Id)
                 .ToList();
 
+            long monthPreDisc = 0;
+            long monthRefDisc = 0;
+            foreach (var b in monthCollectedBills)
+            {
+                var (p, r) = SplitCollectedDiscountByChannel(b, channelMap);
+                monthPreDisc += p;
+                monthRefDisc += r;
+            }
+
             return new FinanceOverviewResponse
             {
                 Date = cleanDate,
                 Month = cleanMonth,
-                Ledger = ComputeDaySummary(ledger, dayBills, dayOtherExpenses),
+                Ledger = ComputeDaySummary(ledger, dayBills, dayOtherExpenses, channelMap),
                 Bills = billDtos,
                 Channels = channelDtos,
                 DayBreakdown = BuildPieBreakdown(dayBills, channelMap),
@@ -346,8 +383,8 @@ namespace Nhaxuong.SERVICE.Services
                 MonthTotalSpent = monthSpent,
                 MonthTotalRecovered = monthRecovered,
                 MonthNegativeCapital = monthSpent - monthRecovered,
-                MonthTotalPreDiscount = monthCollectedBills.Sum(b => b.PreDiscountAmount),
-                MonthTotalRefundDiscount = monthCollectedBills.Sum(b => b.RefundDiscountAmount),
+                MonthTotalPreDiscount = monthPreDisc,
+                MonthTotalRefundDiscount = monthRefDisc,
                 MonthTotalDiscount = monthCollectedBills.Sum(b => b.TotalDiscountAmount),
                 MonthTotalPendingDiscount = monthPendingBills.Sum(b => b.TotalDiscountAmount),
                 MonthPendingDiscountBillCount = monthPendingBills.Count,

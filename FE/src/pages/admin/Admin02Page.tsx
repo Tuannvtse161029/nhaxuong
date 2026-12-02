@@ -831,13 +831,13 @@ export function Admin02Page() {
 
                   <div className="mt-2 pt-2 border-t border-slate-800 text-[11px] space-y-0.5 text-slate-300">
                     <div className="flex justify-between">
-                      <span>Chi trước đã lấy:</span>
+                      <span>Chi trước (VNPay + POS):</span>
                       <b className="text-white">
                         {fmtVnd(discountFilterMode === 'day' ? ledger?.totalPreDiscount : overview?.monthTotalPreDiscount)}
                       </b>
                     </div>
                     <div className="flex justify-between">
-                      <span>Hoàn lại (POS / VNPay) đã lấy:</span>
+                      <span>Hoàn lại (MoMo):</span>
                       <b className="text-emerald-300">
                         {fmtVnd(discountFilterMode === 'day' ? ledger?.totalRefundDiscount : overview?.monthTotalRefundDiscount)}
                       </b>
@@ -1222,7 +1222,7 @@ export function Admin02Page() {
                       <b className="text-purple-300">{fmtVnd(overview?.monthTotalOtherExpense)}</b>
                     </div>
                     <div className="flex justify-between text-[11px] text-slate-400">
-                      <span>Chi trước / Hoàn lại (POS & VNPay):</span>
+                      <span>Chi trước (VNPay+POS) / Hoàn lại (MoMo):</span>
                       <span>
                         <b className="text-slate-200">{fmtVnd(overview?.monthTotalPreDiscount)}</b>
                         {' + '}
