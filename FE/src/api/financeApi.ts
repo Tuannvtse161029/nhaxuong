@@ -80,7 +80,11 @@ export interface FinanceOverviewResponse {
   monthBreakdown: ChannelPieSlice[]
   monthTotalSpent: number
   monthTotalRecovered: number
+  monthNegativeCapital: number
+  monthTotalPreDiscount: number
+  monthTotalRefundDiscount: number
   monthTotalDiscount: number
+  monthBillCount: number
   history: FinanceDailyLedger[]
 }
 
@@ -108,8 +112,17 @@ export const financeApi = {
     return axiosClient.post<any, FinanceBill>('/finance/bills', data)
   },
 
-  recoverBill(billId: number, undo = false, recoveredAmount?: number): Promise<FinanceBill> {
-    return axiosClient.post<any, FinanceBill>(`/finance/bills/${billId}/recover`, { undo, recoveredAmount })
+  recoverBill(
+    billId: number,
+    undo = false,
+    recoveredAmount?: number,
+    addToExisting = false
+  ): Promise<FinanceBill> {
+    return axiosClient.post<any, FinanceBill>(`/finance/bills/${billId}/recover`, {
+      undo,
+      recoveredAmount,
+      addToExisting,
+    })
   },
 
   deleteBill(billId: number): Promise<void> {

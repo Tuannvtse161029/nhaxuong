@@ -108,6 +108,7 @@ namespace Nhaxuong.SERVICE.DTOs
     public class RecoverBillRequest
     {
         public long? RecoveredAmount { get; set; }
+        public bool AddToExisting { get; set; } = false;
         public bool Undo { get; set; }
     }
 
@@ -133,7 +134,11 @@ namespace Nhaxuong.SERVICE.DTOs
         public List<ChannelPieSliceDto> MonthBreakdown { get; set; } = new();
         public long MonthTotalSpent { get; set; }
         public long MonthTotalRecovered { get; set; }
+        public long MonthNegativeCapital { get; set; }
+        public long MonthTotalPreDiscount { get; set; }
+        public long MonthTotalRefundDiscount { get; set; }
         public long MonthTotalDiscount { get; set; }
+        public int MonthBillCount { get; set; }
         public List<FinanceDailyLedgerDto> History { get; set; } = new();
     }
 }

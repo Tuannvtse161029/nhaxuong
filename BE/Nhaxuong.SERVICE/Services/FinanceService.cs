@@ -148,7 +148,7 @@ namespace Nhaxuong.SERVICE.Services
                     .ToListAsync();
 
                 var prevSpent = prevBills.Sum(b => b.Amount);
-                var prevRecovered = prevBills.Where(b => b.IsRecovered).Sum(b => b.RecoveredAmount);
+                var prevRecovered = prevBills.Sum(b => b.RecoveredAmount);
                 carriedCapital = prevLedger.Capital - prevSpent + prevRecovered;
                 carriedHeld = prevLedger.HeldCapital;
                 carriedHeldNote = prevLedger.HeldNote;
@@ -174,7 +174,7 @@ namespace Nhaxuong.SERVICE.Services
             List<FinanceBill> dayBills)
         {
             var spent = dayBills.Sum(b => b.Amount);
-            var recovered = dayBills.Where(b => b.IsRecovered).Sum(b => b.RecoveredAmount);
+            var recovered = dayBills.Sum(b => b.RecoveredAmount);
             var preDisc = dayBills.Sum(b => b.PreDiscountAmount);
             var refDisc = dayBills.Sum(b => b.RefundDiscountAmount);
             var totDisc = dayBills.Sum(b => b.TotalDiscountAmount);
@@ -290,6 +290,9 @@ namespace Nhaxuong.SERVICE.Services
 
             var billDtos = dayBills.Select(b => MapBillDto(b, channelMap)).ToList();
 
+            var monthSpent = monthBills.Sum(b => b.Amount);
+            var monthRecovered = monthBills.Sum(b => b.RecoveredAmount);
+
             return new FinanceOverviewResponse
             {
                 Date = cleanDate,
@@ -299,9 +302,13 @@ namespace Nhaxuong.SERVICE.Services
                 Channels = channelDtos,
                 DayBreakdown = BuildPieBreakdown(dayBills, channelMap),
                 MonthBreakdown = BuildPieBreakdown(monthBills, channelMap),
-                MonthTotalSpent = monthBills.Sum(b => b.Amount),
-                MonthTotalRecovered = monthBills.Where(b => b.IsRecovered).Sum(b => b.RecoveredAmount),
+                MonthTotalSpent = monthSpent,
+                MonthTotalRecovered = monthRecovered,
+                MonthNegativeCapital = monthSpent - monthRecovered,
+                MonthTotalPreDiscount = monthBills.Sum(b => b.PreDiscountAmount),
+                MonthTotalRefundDiscount = monthBills.Sum(b => b.RefundDiscountAmount),
                 MonthTotalDiscount = monthBills.Sum(b => b.TotalDiscountAmount),
+                MonthBillCount = monthBills.Count,
                 History = history
             };
         }
@@ -407,9 +414,21 @@ namespace Nhaxuong.SERVICE.Services
             }
             else
             {
-                bill.IsRecovered = true;
-                bill.RecoveredAmount = request?.RecoveredAmount > 0 ? request.RecoveredAmount.Value : bill.Amount;
-                bill.RecoveredAt = DateTime.UtcNow;
+                long newRecovered;
+                if (request?.RecoveredAmount.HasValue == true && request.RecoveredAmount.Value > 0)
+                {
+                    newRecovered = request.AddToExisting
+                        ? bill.RecoveredAmount + request.RecoveredAmount.Value
+                        : request.RecoveredAmount.Value;
+                }
+                else
+                {
+                    newRecovered = bill.Amount;
+                }
+
+                bill.RecoveredAmount = Math.Min(bill.Amount, Math.Max(0, newRecovered));
+                bill.IsRecovered = bill.RecoveredAmount >= bill.Amount;
+                bill.RecoveredAt = bill.RecoveredAmount > 0 ? DateTime.UtcNow : null;
             }
 
             await _context.SaveChangesAsync();
